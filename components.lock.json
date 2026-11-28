@@ -12,7 +12,7 @@
     "apps/desktop": {
       "repository": "Silicium-Project/v1-desktop",
       "path": "apps/desktop",
-      "commit": "f81def4044b43ff7ec8325ac981c0da70993b199",
+      "commit": "476fe9eeb6b761547a0facdab1b0601948550373",
       "visibility": "private"
     },
     "apps/web": {
