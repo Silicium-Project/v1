@@ -39,11 +39,18 @@ for unit in silicium-api silicium-node; do
 		"$root/infra/systemd/$unit.service" > "$stage/$unit$suffix.service"
 done
 
+# Stamp the deployed process with the exact packaged app version, when present.
+if [[ -f "$root/dist/linux-amd64/app-version" ]]; then
+  app_version="$(cat "$root/dist/linux-amd64/app-version")"
+  [[ "$app_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid artifact app version" >&2; exit 1; }
+  sed -i "s/^Environment=SIL_APP_VERSION=.*/Environment=SIL_APP_VERSION=$app_version/" "$stage/silicium-node$suffix.service"
+fi
+
 # Development observation namespace and dedicated operator credential hash.
 # Only the hash is put in the unit; the bearer token stays in the development secret store.
 if [[ "$env_name" == dev ]]; then
   printf '\n[Service]\nEnvironment=SIL_OBSERVABILITY_URL=http://127.0.0.1:8081\n' >> "$stage/silicium-node-dev.service"
-  printf '\n[Service]\nEnvironment=SIL_API_NETWORK_ID=dev\n' >> "$stage/silicium-api-dev.service"
+  printf '\n[Service]\nEnvironment=SIL_API_NETWORK_ID=dev\nType=notify\nNotifyAccess=main\nWatchdogSec=90\n' >> "$stage/silicium-api-dev.service"
   if [[ -n "${SIL_GOVERNANCE_TOKEN_SHA256:-}" ]]; then
     [[ "$SIL_GOVERNANCE_TOKEN_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid governance token hash" >&2; exit 1; }
     printf 'Environment=SIL_API_GOVERNANCE_TOKEN_SHA256=%s\n' "$SIL_GOVERNANCE_TOKEN_SHA256" >> "$stage/silicium-api-dev.service"

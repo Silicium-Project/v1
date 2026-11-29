@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Publishes the DNF and APT repositories of the environment: keeps the packages already on the server,
-# adds the new ones, regenerates the metadata, signs it with the release key, and uploads the result.
+# Publishes the DNF and APT repositories of one environment: filters server packages strictly to
+# the target package (`silicium` in prod, `silicium-dev` in dev), adds the new ones, regenerates
+# signed metadata and the `.repo` definition, and uploads the result.
 #
 # Usage (CI, after the packages are downloaded): SIL_ENV=prod|dev RELEASE_KEY_FPR=<fingerprint> \
 #   GPG_PASSPHRASE=<optional> infra/release/publish-repos.sh <user@host> <dossier des paquets>
 #
 # The release key must already be imported in the GPG keyring (the workflow does it).
-# Nothing is deleted on the server: old packages stay in the repositories.
 set -euo pipefail
 
 host="${1:?usage : publish-repos.sh user@host dossier-des-paquets}"
@@ -14,8 +14,20 @@ packages="${2:?dossier des paquets manquant}"
 fpr="${RELEASE_KEY_FPR:?RELEASE_KEY_FPR absent (empreinte de la clé de release)}"
 
 case "${SIL_ENV:-prod}" in
-  prod) remote_root="/opt/silicium/web/download" ;;
-  dev) remote_root="/opt/silicium-dev/web/download" ;;
+  prod)
+    remote_root="/opt/silicium/web/download"
+    expected_pkg="silicium"
+    repo_file="silicium.repo"
+    repo_name="Silicium"
+    base_url="https://siliciumlabs.org/download"
+    ;;
+  dev)
+    remote_root="/opt/silicium-dev/web/download"
+    expected_pkg="silicium-dev"
+    repo_file="silicium-dev.repo"
+    repo_name="Silicium (dev)"
+    base_url="https://10.77.0.1:8443/download"
+    ;;
   *) echo "SIL_ENV inconnu : ${SIL_ENV}" >&2; exit 1 ;;
 esac
 
@@ -30,28 +42,56 @@ chmod 755 "$work"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/dnf/Packages" "$work/apt/pool/main/s" "$work/apt/dists/stable/main/binary-amd64"
 
-# 1. Current repositories from the server (read-only, through the deploy helper: the account has no
-# general read access to the web root's packages otherwise).
+# 1. Current repositories from the server (read-only through deploy helper).
 ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy $SIL_ENV repos-get" | tar -C "$work" -xf -
 
-# 2. New packages.
+# 2. Purge any cross-channel leftovers from previous polluted runs before adding new artifacts.
 shopt -s nullglob
+for rpm in "$work/dnf/Packages"/*.rpm; do
+  name="$(rpm -qp --queryformat '%{NAME}' "$rpm" 2>/dev/null || true)"
+  if [ "$name" != "$expected_pkg" ]; then
+    rm -f "$rpm"
+  fi
+done
+for dir in "$work/apt/pool/main/s"/*; do
+  if [ "$(basename "$dir")" != "$expected_pkg" ]; then
+    rm -rf "$dir"
+  fi
+done
+
+# 3. Validate and add new packages strictly matching this channel.
 rpms=("$packages"/*.rpm); debs=("$packages"/*.deb)
 (( ${#rpms[@]} + ${#debs[@]} > 0 )) || { echo "aucun paquet dans $packages" >&2; exit 1; }
-if (( ${#rpms[@]} )); then cp -f "${rpms[@]}" "$work/dnf/Packages/"; fi
-# Le pool est rangé par nom de paquet : « silicium » (prod) et « silicium-dev » (dev) ont chacun le leur.
+for rpm in "${rpms[@]}"; do
+  name="$(rpm -qp --queryformat '%{NAME}' "$rpm")"
+  [ "$name" = "$expected_pkg" ] || { echo "refus RPM inter-canal : $rpm ($name != $expected_pkg)" >&2; exit 1; }
+  cp -f "$rpm" "$work/dnf/Packages/"
+done
 for deb in "${debs[@]}"; do
   name="$(dpkg-deb -f "$deb" Package)"
+  [ "$name" = "$expected_pkg" ] || { echo "refus DEB inter-canal : $deb ($name != $expected_pkg)" >&2; exit 1; }
   mkdir -p "$work/apt/pool/main/s/$name"
   cp -f "$deb" "$work/apt/pool/main/s/$name/"
 done
+shopt -u nullglob
 
-# 3. DNF metadata, signed (repomd.xml.asc, as the existing repository).
+# 4. Channel .repo definition (download/<repo_file>).
+cat > "$work/$repo_file" <<EOF
+[$expected_pkg]
+name=$repo_name
+baseurl=$base_url/dnf/
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=$base_url/silicium-release.asc
+EOF
+
+# 5. DNF metadata, signed (repomd.xml.asc).
 createrepo_c --quiet "$work/dnf"
 gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_PASSPHRASE"} \
   --local-user "$fpr" --detach-sign --armor -o "$work/dnf/repodata/repomd.xml.asc" "$work/dnf/repodata/repomd.xml"
 
-# 4. APT indexes, signed (Release.gpg and InRelease).
+# 6. APT indexes, signed (Release.gpg and InRelease).
 (
   cd "$work/apt"
   apt-ftparchive packages pool > dists/stable/main/binary-amd64/Packages
@@ -63,14 +103,20 @@ gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_
     --local-user "$fpr" --clearsign -o dists/stable/InRelease dists/stable/Release
 )
 
-# 5. Public key served next to the repositories (replaces the previous one).
+# 7. Public key served next to the repositories.
 gpg --batch --armor --export "$fpr" > "$work/silicium-release.asc"
 
-# 6. Checks before upload: signatures verify with the public key only.
+# 8. Checks before upload: signatures verify and no cross-channel package leaked into indexes.
 gpg --batch --verify "$work/dnf/repodata/repomd.xml.asc" "$work/dnf/repodata/repomd.xml"
 gpg --batch --verify "$work/apt/dists/stable/Release.gpg" "$work/apt/dists/stable/Release"
+other_pkg="silicium-dev"
+if [ "$expected_pkg" = "silicium-dev" ]; then other_pkg="silicium"; fi
+if grep -q "^Package: $other_pkg\$" "$work/apt/dists/stable/main/binary-amd64/Packages"; then
+  echo "fuite détectée dans l'index APT : $other_pkg présent sur $SIL_ENV" >&2
+  exit 1
+fi
 
-# 7. Upload through the helper (it extracts without deleting anything on the server).
+# 9. Upload through the helper.
 if [ -n "${UPDATE_DIR:-}" ]; then
   mkdir -p "$work/update"
   cp -a "$UPDATE_DIR/." "$work/update/"

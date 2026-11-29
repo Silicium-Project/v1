@@ -12,6 +12,7 @@ permissions:
 # Channel of the desktop builds: the development builds look for updates on the development site (VPN) and
 # every five minutes; production builds on the public site every six hours.
 env:
+  SIL_DISTRIBUTION_COMMIT: ${{ github.sha }}
   SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
 concurrency:
   group: release-${{ github.ref }}
@@ -129,6 +130,8 @@ jobs:
         working-directory: services/api
         run: |
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../../dist/linux-amd64/silicium-api ./cmd/silicium-api
+      - name: Record the packaged app version
+        run: node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version" > dist/linux-amd64/app-version
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-linux-amd64
@@ -217,11 +220,14 @@ jobs:
       - name: Packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm rsync createrepo-c apt-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm cpio rsync createrepo-c apt-utils
           chmod +x dist/linux-amd64/silicium-node dist/linux-amd64/silicium-api dist/linux-amd64/sil-raytracer-block dist/linux-amd64/sil-sandbox-launch
       - name: AppImage, deb, rpm
-        run: bash infra/release/build-linux-desktop.sh
+        env:
+          PKG_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+        run: bash infra/release/build-linux-desktop.sh "$PKG_CHANNEL"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main'
         with:
           name: packages-linux
           path: |
@@ -230,17 +236,16 @@ jobs:
             apps/web/public/downloads/*.rpm
             apps/web/public/downloads/app-linux.json
           retention-days: 30
-      # Dev : paquets « silicium-dev » (dist/linux-dev), construits après le prod et envoyés à part.
-      - name: AppImage, deb, rpm (dev)
-        if: github.ref != 'refs/heads/main'
-        run: bash infra/release/build-linux-desktop.sh dev
+      # Dev : paquets « silicium-dev » isolés (dist/linux-dev), publiés à la place de la prod sur la branche dev.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref != 'refs/heads/main'
         with:
-          name: packages-linux-dev
+          name: packages-linux
           path: |
+            dist/linux-dev/*.AppImage
             dist/linux-dev/*.deb
             dist/linux-dev/*.rpm
+            dist/linux-dev/app-linux.json
           retention-days: 30
 
   windows-installer:
@@ -294,6 +299,7 @@ jobs:
         shell: pwsh
         env:
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
           cd apps/web; npm ci
           cd ../desktop; npm ci
@@ -302,6 +308,7 @@ jobs:
         shell: pwsh
         env:
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
           cd apps/web
           node scripts/copy-node-bundle.mjs
@@ -358,18 +365,10 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
-          version=$(ls packages | grep -oE 'Silicium_[0-9.]+' | head -1 | sed 's/Silicium_//')
-          echo "version: $version"
+          version=$(python3 -c 'import json; print(json.load(open("apps/desktop/src-tauri/tauri.conf.json"))["version"])')
+          echo "version: $version ($SIL_ENV)"
           bash infra/release/publish-update-manifest.sh "$version" "$SIL_ENV" "$RUNNER_TEMP/update" packages packages-win
           echo "UPDATE_DIR=$RUNNER_TEMP/update" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: github.ref != 'refs/heads/main'
-        with:
-          name: packages-linux-dev
-          path: packages-dev
-      - name: Dev packages into the repositories (deb, rpm only)
-        if: github.ref != 'refs/heads/main'
-        run: find packages-dev -maxdepth 1 \( -name '*.deb' -o -name '*.rpm' \) -exec cp -f {} packages/ \;
       - name: Publish repositories
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -421,6 +420,11 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Site
         working-directory: apps/web
+        env:
+          SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          VITE_SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          VITE_DESKTOP_SCHEME: ${{ github.ref == 'refs/heads/main' && 'silicium' || 'silicium-dev' }}
         run: |
           npm ci
           node scripts/copy-node-bundle.mjs
@@ -500,7 +504,7 @@ jobs:
           # No checkout in this job: gh must be told the repository (it otherwise looks for a git checkout).
           GH_REPO: ${{ github.repository }}
         run: |
-          version=$(ls release | grep -oE 'Silicium_[0-9.]+' | head -1 | sed 's/Silicium_//')
+          version=$(python3 -c 'import json; print(json.load(open("release/app-linux.json"))["version"])')
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then echo "release $tag already exists"; exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Silicium $version" \

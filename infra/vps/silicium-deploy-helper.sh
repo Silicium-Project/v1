@@ -84,8 +84,15 @@ case "$action" in
     ;;
   repos)
     install -d -o root -g root -m 0755 "$download"
+    # Replace repository metadata and update manifests cleanly so deleted/filtered packages disappear.
+    rm -rf "$download/dnf/repodata" "$download/apt/dists" "$download/update"
+    if [[ "$env_name" == "dev" ]]; then
+      rm -f "$download/silicium.repo"
+      find "$download/dnf/Packages" -maxdepth 1 -type f -name '*.rpm' ! -name 'silicium-dev-*' -delete 2>/dev/null || true
+      rm -rf "$download/apt/pool/main/s/silicium"
+    fi
     tar -C "$download" --no-same-owner --no-same-permissions -xf -
-    echo "ok dépôts $env_name (rien supprimé)"
+    echo "ok dépôts $env_name"
     ;;
   repos-get)
     install -d -m 0755 "$download"

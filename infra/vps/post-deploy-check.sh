@@ -43,10 +43,18 @@ if [ "$SIL_ENV" = dev ]; then
   echo "ok site dev via VPN $base/"
   ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /download/apt/dists/stable/InRelease"
   echo "ok dépôt APT dev via VPN"
+  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /download/silicium-dev.repo"
+  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /download/update/manifest.json.asc"
+  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /downloads/app-linux.json"
+  echo "ok dépôts et manifestes dev via VPN"
 else
   curl -fsS --max-time 20 -o /dev/null "$base/"
   echo "ok site public $base/"
   curl -fsS --max-time 20 -o /dev/null "$base/download/apt/dists/stable/InRelease"
   echo "ok dépôt APT public"
+  curl -fsS --max-time 20 -o /dev/null "$base/download/silicium.repo"
+  curl -fsS --max-time 20 -o /dev/null "$base/download/update/manifest.json.asc"
+  curl -fsS --max-time 20 -o /dev/null "$base/downloads/app-linux.json"
+  echo "ok dépôts et manifestes publics"
 fi
 echo "POST_DEPLOY_OK $SIL_ENV"
