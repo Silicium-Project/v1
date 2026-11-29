@@ -365,7 +365,7 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
-          version=$(python3 -c 'import json; print(json.load(open("apps/desktop/src-tauri/tauri.conf.json"))["version"])')
+          version=$(python3 -c 'import json; print(json.load(open("packages/app-linux.json"))["version"])')
           echo "version: $version ($SIL_ENV)"
           bash infra/release/publish-update-manifest.sh "$version" "$SIL_ENV" "$RUNNER_TEMP/update" packages packages-win
           echo "UPDATE_DIR=$RUNNER_TEMP/update" >> "$GITHUB_ENV"
