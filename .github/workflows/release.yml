@@ -18,6 +18,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  governance-qualification:
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/governance.yml
+    secrets: inherit
   tests:
     runs-on: ubuntu-24.04
     steps:
@@ -98,6 +102,7 @@ jobs:
           go-version-file: services/api/go.mod
       - name: Node (chain/node)
         run: |
+          export SIL_BUILD_COMMIT="$(git -C network rev-parse HEAD)"
           cd chain/node && cargo build --release
           mkdir -p ../../dist/linux-amd64
           cp target/release/silicium-node ../../dist/linux-amd64/
@@ -427,7 +432,8 @@ jobs:
           retention-days: 30
 
   deploy:
-    needs: [site, linux-binaries, repos]
+    needs: [site, linux-binaries, repos, governance-qualification]
+    if: ${{ always() && needs.site.result == 'success' && needs.linux-binaries.result == 'success' && needs.repos.result == 'success' && (github.ref != 'refs/heads/dev' || needs.governance-qualification.result == 'success') }}
     runs-on: ubuntu-24.04
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
     steps:
@@ -454,7 +460,12 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
-        run: bash infra/vps/deploy.sh "$DEPLOY_HOST"
+          SIL_GOVERNANCE_OPERATOR_TOKEN: ${{ secrets.SIL_GOVERNANCE_OPERATOR_TOKEN }}
+        run: |
+          if [[ "$SIL_ENV" == dev && -n "$SIL_GOVERNANCE_OPERATOR_TOKEN" ]]; then
+            export SIL_GOVERNANCE_TOKEN_SHA256="$(printf '%s' "$SIL_GOVERNANCE_OPERATOR_TOKEN" | sha256sum | cut -d' ' -f1)"
+          fi
+          bash infra/vps/deploy.sh "$DEPLOY_HOST"
       - name: Site
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}

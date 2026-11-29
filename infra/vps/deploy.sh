@@ -39,6 +39,17 @@ for unit in silicium-api silicium-node; do
 		"$root/infra/systemd/$unit.service" > "$stage/$unit$suffix.service"
 done
 
+# Development observation namespace and dedicated operator credential hash.
+# Only the hash is put in the unit; the bearer token stays in the development secret store.
+if [[ "$env_name" == dev ]]; then
+  printf '\n[Service]\nEnvironment=SIL_OBSERVABILITY_URL=http://127.0.0.1:8081\n' >> "$stage/silicium-node-dev.service"
+  printf '\n[Service]\nEnvironment=SIL_API_NETWORK_ID=dev\n' >> "$stage/silicium-api-dev.service"
+  if [[ -n "${SIL_GOVERNANCE_TOKEN_SHA256:-}" ]]; then
+    [[ "$SIL_GOVERNANCE_TOKEN_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid governance token hash" >&2; exit 1; }
+    printf 'Environment=SIL_API_GOVERNANCE_TOKEN_SHA256=%s\n' "$SIL_GOVERNANCE_TOKEN_SHA256" >> "$stage/silicium-api-dev.service"
+  fi
+fi
+
 # Clé et known_hosts explicites : sous WSL, ~/.ssh n'est pas celui de Windows (aucune clé trouvée,
 # « lost connection »). Variables : SIL_SSH_KEY, SIL_SSH_KNOWN_HOSTS. Sur Windows, utiliser deploy.ps1.
 key="${SIL_SSH_KEY:-$HOME/.ssh/id_ed25519}"

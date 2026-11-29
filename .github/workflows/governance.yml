@@ -1,0 +1,103 @@
+name: governance
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  functional:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: API unit and functional tests
+        working-directory: services/api
+        run: |
+          go vet ./...
+          go test -race ./...
+      - name: Web unit tests and build
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Browser tests against signed reports and real SQLite
+        env:
+          FIXTURE_DB: /tmp/governance-fixture.db
+          FIXTURE_TOKEN: ci-functional-fixture
+          FIXTURE_WEB: ${{ github.workspace }}/apps/web/dist
+          GOVERNANCE_E2E_TOKEN: ci-functional-fixture
+        run: |
+          (cd services/api && go run ./tools/governance-fixture) > /tmp/collector.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health; then break; fi
+            sleep 1
+          done
+          cd apps/web
+          npx playwright test
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-browser-evidence
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+  multinode:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+      - name: Start isolated collector
+        env:
+          FIXTURE_EMPTY: 1
+          FIXTURE_ADDR: 127.0.0.1:8082
+          FIXTURE_DB: /tmp/governance-real-nodes.db
+          FIXTURE_TOKEN: ci-functional-fixture
+        run: |
+          (cd services/api && go run ./tools/governance-fixture) > /tmp/collector.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8082/health; then break; fi
+            sleep 1
+          done
+      - name: Real node and cross-language collector tests
+        working-directory: network
+        env:
+          SIL_GOVERNANCE_E2E_URL: http://127.0.0.1:8082
+        run: |
+          cargo test -p sil-node --lib --locked
+          cargo test -p sil-node tests::observability --locked -- --ignored --nocapture
+      - name: Verify collected task provenance
+        run: |
+          curl -fsS -H 'Authorization: Bearer ci-functional-fixture' http://127.0.0.1:8082/v1/governance > /tmp/observations.json
+          python3 tools/verify-governance.py /tmp/observations.json
+      - name: Upload collector evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-multinode-evidence
+          path: |
+            /tmp/observations.json
+            /tmp/collector.log
