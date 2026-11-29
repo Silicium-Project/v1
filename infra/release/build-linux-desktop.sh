@@ -116,17 +116,17 @@ if [ "$CHANNEL" = "dev" ]; then
 
   dpkg-deb -c "$DOWNLOADS/$DEB" > "$LISTING"
   for name in "${CONTENT[@]}" "silicium-dev" "silicium-dev.desktop" "silicium-dev.png"; do
-    grep -q "/$name\$" "$LISTING" || { echo "absent du .deb dev isolé : $name" >&2; exit 1; }
+    grep -qE "/${name//./\\.}( -> |\$)" "$LISTING" || { echo "absent du .deb dev isolé : $name" >&2; exit 1; }
   done
-  if grep -qE '/usr/bin/silicium-(desktop|daemon|node)$|/usr/lib/Silicium|/silicium-desktop\.png$' "$LISTING"; then
+  if grep -qE '/usr/bin/silicium-(desktop|daemon|node)( -> |$)|/usr/lib/Silicium|/silicium-desktop\.png( -> |$)' "$LISTING"; then
     echo "collision détectée dans .deb dev :" >&2
-    grep -E '/usr/bin/silicium-(desktop|daemon|node)$|/usr/lib/Silicium|/silicium-desktop\.png$' "$LISTING" >&2
+    grep -E '/usr/bin/silicium-(desktop|daemon|node)( -> |$)|/usr/lib/Silicium|/silicium-desktop\.png( -> |$)' "$LISTING" >&2
     exit 1
   fi
 
   rpm -qpl "$DOWNLOADS/$RPM" > "$LISTING"
   for name in "${CONTENT[@]}" "silicium-dev" "silicium-dev.desktop" "silicium-dev.png"; do
-    grep -q "/$name\$" "$LISTING" || { echo "absent du .rpm dev isolé : $name" >&2; exit 1; }
+    grep -qE "/${name//./\\.}\$" "$LISTING" || { echo "absent du .rpm dev isolé : $name" >&2; exit 1; }
   done
   if grep -qE '/usr/bin/silicium-(desktop|daemon|node)$|/usr/lib/Silicium|/silicium-desktop\.png$' "$LISTING"; then
     echo "collision détectée dans .rpm dev :" >&2
