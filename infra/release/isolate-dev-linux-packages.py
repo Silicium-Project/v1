@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import bz2
+import gzip
 import hashlib
+import lzma
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -165,6 +169,78 @@ def spec_quote(rel_posix: str) -> str:
     return f'"/{escaped}"'
 
 
+def decompress_xz_or_lzma(blob: bytes) -> bytes:
+    chunks: list[bytes] = []
+    pos = 0
+    while pos < len(blob):
+        dec = lzma.LZMADecompressor()
+        chunks.append(dec.decompress(blob[pos:]))
+        if not dec.eof:
+            break
+        pos = len(blob) - len(dec.unused_data)
+        while pos < len(blob) and blob[pos : pos + 1] == b"\x00":
+            pos += 1
+        if pos < len(blob) and not (
+            blob[pos:].startswith(b"\xfd7zXZ\x00")
+            or blob[pos : pos + 3] == b"\x5d\x00\x00"
+        ):
+            break
+    return b"".join(chunks)
+
+
+def rpm_payload_bytes(rpm_path: Path) -> bytes:
+    data = rpm_path.read_bytes()
+    if data[:4] != b"\xed\xab\xee\xdb":
+        raise RuntimeError(f"Not an RPM file: {rpm_path}")
+    pos = 96
+    # Signature header (padded to 8-byte boundary)
+    if data[pos : pos + 4] != b"\x8e\xad\xe8\x01":
+        raise RuntimeError("Missing RPM signature header")
+    nindex, hsize = struct.unpack(">II", data[pos + 8 : pos + 16])
+    pos += 16 + nindex * 16 + hsize
+    rem = pos % 8
+    if rem:
+        pos += 8 - rem
+    # Main header (unpadded)
+    if data[pos : pos + 4] != b"\x8e\xad\xe8\x01":
+        raise RuntimeError("Missing RPM main header")
+    nindex, hsize = struct.unpack(">II", data[pos + 8 : pos + 16])
+    pos += 16 + nindex * 16 + hsize
+    payload = data[pos:]
+    if payload.startswith(b"\xfd7zXZ\x00") or payload[:3] == b"\x5d\x00\x00":
+        cpio_bytes = decompress_xz_or_lzma(payload)
+    elif payload.startswith(b"\x1f\x8b"):
+        cpio_bytes = gzip.decompress(payload)
+    elif payload.startswith(b"BZh"):
+        cpio_bytes = bz2.decompress(payload)
+    elif payload.startswith(b"\x28\xb5\x2f\xfd"):
+        cpio_bytes = subprocess.check_output(["zstd", "-dc"], input=payload)
+    elif payload.startswith(b"07070"):
+        cpio_bytes = payload
+    else:
+        raise RuntimeError(f"Unsupported RPM payload compression magic: {payload[:8]!r}")
+    if not cpio_bytes.startswith(b"07070"):
+        raise RuntimeError("Decompressed RPM payload is not a CPIO archive")
+    return cpio_bytes
+
+
+def extract_rpm_payload(src_rpm: Path, dest_dir: Path) -> None:
+    bsdtar = shutil.which("bsdtar")
+    if bsdtar:
+        try:
+            subprocess.run([bsdtar, "-xf", str(src_rpm), "-C", str(dest_dir)], check=True)
+            return
+        except subprocess.CalledProcessError:
+            pass
+    cpio_bytes = rpm_payload_bytes(src_rpm)
+    subprocess.run(
+        ["cpio", "-idmu", "--quiet"],
+        input=cpio_bytes,
+        cwd=dest_dir,
+        check=True,
+    )
+
+
 def repackage_rpm(src_rpm: Path, dst_rpm: Path) -> None:
     name = rpm_query(src_rpm, "%{NAME}").strip()
     version = rpm_query(src_rpm, "%{VERSION}").strip()
@@ -192,16 +268,7 @@ def repackage_rpm(src_rpm: Path, dst_rpm: Path) -> None:
         payload = tmp_path / "payload"
         payload.mkdir()
 
-        cpio_path = tmp_path / "payload.cpio"
-        with cpio_path.open("wb") as cpio_out:
-            subprocess.run(["rpm2cpio", str(src_rpm)], stdout=cpio_out, check=True)
-        with cpio_path.open("rb") as cpio_in:
-            subprocess.run(
-                ["cpio", "-idmu", "--quiet"],
-                stdin=cpio_in,
-                cwd=payload,
-                check=True,
-            )
+        extract_rpm_payload(src_rpm, payload)
 
         relocate_tree(payload)
 

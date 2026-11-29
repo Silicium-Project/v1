@@ -30,7 +30,7 @@ TARGET="${CARGO_TARGET_DIR:-$HOME/silicium-target-desktop-linux}"
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/apps/desktop/src-tauri/tauri.conf.json")"
 DOWNLOADS="$ROOT/$OUT_REL"
 
-for name in node npm cargo rsync python3 rpmbuild rpm rpm2cpio cpio dpkg-deb; do
+for name in node npm cargo rsync python3 rpmbuild rpm cpio dpkg-deb; do
   command -v "$name" >/dev/null || { echo "absent du PATH : $name" >&2; exit 1; }
 done
 for file in silicium-node silicium-daemon sil-raytracer-block.wasm sil-pdf-block.wasm libonnxruntime.so; do
