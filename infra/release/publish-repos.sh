@@ -108,6 +108,7 @@ gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_
     -o "APT::FTPArchive::Release::Components=main" \
     release dists/stable > "$tmp_release"
   mv -f "$tmp_release" dists/stable/Release
+  chmod 644 dists/stable/Release
   gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_PASSPHRASE"} \
     --local-user "$fpr" --detach-sign --armor -o dists/stable/Release.gpg dists/stable/Release
   gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_PASSPHRASE"} \
@@ -149,5 +150,6 @@ if [ -n "${UPDATE_DIR:-}" ]; then
   mkdir -p "$work/update"
   cp -a "$UPDATE_DIR/." "$work/update/"
 fi
+chmod -R a+rX "$work"
 tar -C "$work" -cf - . | ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy $SIL_ENV repos"
 echo "dépôts publiés ($SIL_ENV) : $remote_root"

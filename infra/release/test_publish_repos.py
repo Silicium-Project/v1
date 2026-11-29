@@ -272,7 +272,9 @@ def test_publish_repos_purges_cross_channel_and_emits_valid_metadata(
     assert "metadata_expire=300" in repo_cfg
     assert f"baseurl={base_url}" in repo_cfg
 
-    release = (extracted / "apt/dists/stable/Release").read_text(encoding="utf-8")
+    release_path = extracted / "apt/dists/stable/Release"
+    assert (release_path.stat().st_mode & 0o444) == 0o444
+    release = release_path.read_text(encoding="utf-8")
     assert "Suite: stable" in release
     assert "Codename: stable" in release
     assert "Architectures: amd64" in release

@@ -100,6 +100,7 @@ case "$action" in
       rm -rf "$download/apt/pool/main/s/silicium-dev"
     fi
     tar -C "$download" --no-same-owner --no-same-permissions -xf -
+    chmod -R a+rX "$download"
     echo "ok dépôts $env_name"
     ;;
   repos-get)
