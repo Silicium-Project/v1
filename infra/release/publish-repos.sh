@@ -83,10 +83,12 @@ baseurl=$base_url/dnf/
 enabled=1
 gpgcheck=0
 repo_gpgcheck=1
+metadata_expire=300
 gpgkey=$base_url/silicium-release.asc
 EOF
 
 # 5. DNF metadata, signed (repomd.xml.asc).
+rm -rf "$work/dnf/repodata"
 createrepo_c --quiet "$work/dnf"
 gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_PASSPHRASE"} \
   --local-user "$fpr" --detach-sign --armor -o "$work/dnf/repodata/repomd.xml.asc" "$work/dnf/repodata/repomd.xml"
@@ -96,7 +98,16 @@ gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_
   cd "$work/apt"
   apt-ftparchive packages pool > dists/stable/main/binary-amd64/Packages
   gzip -kf dists/stable/main/binary-amd64/Packages
-  apt-ftparchive release dists/stable > dists/stable/Release
+  tmp_release="$(mktemp)"
+  apt-ftparchive \
+    -o "APT::FTPArchive::Release::Origin=Silicium" \
+    -o "APT::FTPArchive::Release::Label=$repo_name" \
+    -o "APT::FTPArchive::Release::Suite=stable" \
+    -o "APT::FTPArchive::Release::Codename=stable" \
+    -o "APT::FTPArchive::Release::Architectures=amd64" \
+    -o "APT::FTPArchive::Release::Components=main" \
+    release dists/stable > "$tmp_release"
+  mv -f "$tmp_release" dists/stable/Release
   gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_PASSPHRASE"} \
     --local-user "$fpr" --detach-sign --armor -o dists/stable/Release.gpg dists/stable/Release
   gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_PASSPHRASE"} \
@@ -106,15 +117,32 @@ gpg --batch --yes --pinentry-mode loopback ${GPG_PASSPHRASE:+--passphrase "$GPG_
 # 7. Public key served next to the repositories.
 gpg --batch --armor --export "$fpr" > "$work/silicium-release.asc"
 
-# 8. Checks before upload: signatures verify and no cross-channel package leaked into indexes.
+# 8. Checks before upload: signatures verify, Release metadata is valid, and no cross-channel package leaked.
 gpg --batch --verify "$work/dnf/repodata/repomd.xml.asc" "$work/dnf/repodata/repomd.xml"
 gpg --batch --verify "$work/apt/dists/stable/Release.gpg" "$work/apt/dists/stable/Release"
+gpg --batch --verify "$work/apt/dists/stable/InRelease"
+grep -Fxq "Suite: stable" "$work/apt/dists/stable/Release"
+grep -Fxq "Codename: stable" "$work/apt/dists/stable/Release"
+grep -Fxq "Architectures: amd64" "$work/apt/dists/stable/Release"
+grep -Fxq "Components: main" "$work/apt/dists/stable/Release"
+if grep -qE '[[:space:]]Release$' "$work/apt/dists/stable/Release"; then
+  echo "entrée Release parasite détectée dans dists/stable/Release" >&2
+  exit 1
+fi
 other_pkg="silicium-dev"
 if [ "$expected_pkg" = "silicium-dev" ]; then other_pkg="silicium"; fi
 if grep -q "^Package: $other_pkg\$" "$work/apt/dists/stable/main/binary-amd64/Packages"; then
   echo "fuite détectée dans l'index APT : $other_pkg présent sur $SIL_ENV" >&2
   exit 1
 fi
+tmp_primary="$(mktemp)"
+gzip -dc "$work/dnf/repodata/"*-primary.xml.gz > "$tmp_primary"
+if grep -Fq "<name>$other_pkg</name>" "$tmp_primary"; then
+  rm -f "$tmp_primary"
+  echo "fuite détectée dans l'index DNF : $other_pkg présent sur $SIL_ENV" >&2
+  exit 1
+fi
+rm -f "$tmp_primary"
 
 # 9. Upload through the helper.
 if [ -n "${UPDATE_DIR:-}" ]; then

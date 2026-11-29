@@ -77,6 +77,9 @@ case "$action" in
     ;;
   web)
     install -d -m 0755 "$web"
+    # Purge old hashed assets and previous release installers (`downloads/`), leaving `download/`
+    # (APT/DNF repos, models, updates) untouched.
+    rm -rf "$web/downloads" "$web/assets"
     # Modes et propriétaires du dossier de travail du CI ne doivent pas remplacer ceux du serveur (un dossier
     # 0700 cassait le téléchargement).
     tar -C "$web" --no-same-owner --no-same-permissions -xf -
@@ -86,10 +89,15 @@ case "$action" in
     install -d -o root -g root -m 0755 "$download"
     # Replace repository metadata and update manifests cleanly so deleted/filtered packages disappear.
     rm -rf "$download/dnf/repodata" "$download/apt/dists" "$download/update"
+    rm -f "$download/silicium-prod.repo"
     if [[ "$env_name" == "dev" ]]; then
       rm -f "$download/silicium.repo"
       find "$download/dnf/Packages" -maxdepth 1 -type f -name '*.rpm' ! -name 'silicium-dev-*' -delete 2>/dev/null || true
       rm -rf "$download/apt/pool/main/s/silicium"
+    else
+      rm -f "$download/silicium-dev.repo"
+      find "$download/dnf/Packages" -maxdepth 1 -type f -name 'silicium-dev-*' -delete 2>/dev/null || true
+      rm -rf "$download/apt/pool/main/s/silicium-dev"
     fi
     tar -C "$download" --no-same-owner --no-same-permissions -xf -
     echo "ok dépôts $env_name"
