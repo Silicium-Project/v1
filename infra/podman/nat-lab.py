@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Rootless Podman lab: each node behind an independent stateful NAT, no published ports."""
+import json, pathlib, subprocess, sys
+P = pathlib.Path(__file__).resolve().parents[2]
+STATE = P / 'outputs/nat-lab'
+COUNT = int(sys.argv[1]) if len(sys.argv)>1 else 8
+if not 2 <= COUNT <= 16: raise SystemExit('count must be 2..16')
+def run(*args):
+    return subprocess.check_output(['podman', *map(str,args)], text=True).strip()
+STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+run('network','create','--subnet','172.29.0.0/24','--label','silicium.lab=nat','sil-nat-wan')
+for i in range(1,COUNT+1):
+    lan=f'10.210.{i}'
+    run('network','create','--internal','--subnet',lan+'.0/24','--label','silicium.lab=nat',f'sil-nat-lan-{i}')
+    router=f'sil-nat-router-{i}'
+    run('run','-d','--name',router,'--label','silicium.lab=nat','--cap-add=NET_ADMIN','--sysctl','net.ipv4.ip_forward=1','--network',f'sil-nat-wan:ip=172.29.0.{i+10}','--network',f'sil-nat-lan-{i}:ip={lan}.254','localhost/silicium-nat-lab:1')
+    rules=f'''table ip nat {{ chain postrouting {{ type nat hook postrouting priority srcnat; ip saddr {lan}.0/24 ip daddr != {lan}.0/24 masquerade; }}
+}}
+table inet filter {{ chain forward {{ type filter hook forward priority filter; policy drop; ct state established,related accept; ip daddr 10.210.0.0/16 drop; ip saddr {lan}.0/24 accept; }}
+}}
+'''
+    subprocess.run(['podman','exec','-i',router,'nft','-f','-'],input=rules,text=True,check=True)
+    ns=f'sil-nat-space-{i}'
+    run('run','-d','--name',ns,'--label','silicium.lab=nat','--network',f'sil-nat-lan-{i}:ip={lan}.2','localhost/silicium-nat-lab:1')
+    run('run','--rm','--cap-add=NET_ADMIN','--network',f'container:{ns}','localhost/silicium-nat-lab:1','ip','route','replace','default','via',lan+'.254')
+    input_rules=f'table inet lab_input {{ chain input {{ type filter hook input priority filter; policy drop; iifname "lo" accept; ct state established,related accept; ip saddr {lan}.254 accept; }}\n}}\n'
+    subprocess.run(['podman','run','--rm','-i','--cap-add=NET_ADMIN','--network',f'container:{ns}','localhost/silicium-nat-lab:1','nft','-f','-'],input=input_rules,text=True,check=True)
+    data=STATE/f'node-{i}'
+    data.mkdir(mode=0o700)
+    config=f'''data_dir = "/data"
+[network]
+network_id = "dev"
+listen = ["/ip4/0.0.0.0/tcp/4011", "/ip4/0.0.0.0/udp/4011/quic-v1"]
+enable_mdns = false
+upnp = false
+bootstrap = ["/ip4/213.32.68.67/udp/4002/quic-v1/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4", "/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4"]
+[control]
+bind = "127.0.0.1"
+port = 8760
+[log]
+level = "info"
+'''
+    (data/'node.toml').write_text(config)
+    run('run','-d','--name',f'sil-nat-node-{i}','--label','silicium.lab=nat','--user=0','--network',f'container:{ns}','--memory=192m','--cpus=0.25','--pids-limit=128','--security-opt=no-new-privileges','-v',f'{data}:/data:Z','-e','SIL_APP_VERSION=1.1.27','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089','localhost/silicium-node:dev-1.1.27')
+    print(f'node {i}: {lan}.2 -> stateful NAT 172.29.0.{i+10}',flush=True)
+(STATE/'manifest.json').write_text(json.dumps({'count':COUNT,'image':run('image','inspect','localhost/silicium-node:dev-1.1.27','--format','{{.Id}}'),'limitation':'Shared laptop upstream NAT; distinct container NATs. No hole-punch success implied.'},indent=2))
