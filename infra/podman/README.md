@@ -59,3 +59,9 @@ SIL_NODE_IMAGE=localhost/silicium-node:dev-dcutr2 SIL_NODE_VERSION=1.1.27-dcutr2
 Le constructeur exige Rust 1.99.1 et les dépendances Cargo en cache, utilise temporairement les sources locales du composant réseau, restaure le lock de la chaîne et ne met aucune clé dans l'image. Le binaire indique les commits réseau/distribution ; l'image porte le commit réseau en label OCI. C'est une compilation locale de validation, distincte de l'artefact optimisé de release. L'image de release 1.1.27 est conservée.
 
 Le tunnel de ce laptop est maintenant géré par `silicium-nat-collector.service`, unité systemd utilisateur transitoire avec redémarrage automatique. État : `systemctl --user status silicium-nat-collector`. Arrêt : `systemctl --user stop silicium-nat-collector`. Après redémarrage de la machine, recréer le tunnel avant de relancer les nodes. Aucun changement de configuration VPS n'est requis.
+
+## Chaîne dev et incidents du laboratoire
+
+Le laboratoire configure désormais la même chaîne que le client desktop dev (RPC Solana devnet, programme 5nvVoget71j65HtMZmfVJjnwSePDtrG5hzAPpjMbrMkx, relais HTTPS dev). Les LAN internes n'ayant pas de DNS, le script résout l'IPv4 du RPC sur le laptop et ajoute les noms nécessaires à l'espace réseau au démarrage ; recréer le laboratoire si l'adresse RPC change. Le VPN doit joindre 10.77.0.1. Le défaut précédent, sans section chaîne, produisait des erreurs `transient_error` sur les validations d'escrow et de slot ; ce n'était pas un échec du hole punching.
+
+Les alertes rouges RPC couvrent cinq minutes d'historique et peuvent subsister après un redémarrage corrigé. Les arrêts précédents non propres et les pertes d'observations sont conservés comme preuves de couverture ; ils ne sont pas effacés pour remettre le graphe au vert. Les nouveaux containers utilisent SIGINT pour un arrêt propre. Les rôles d'exécution ne sont pas activés par cette correction de configuration réseau.
