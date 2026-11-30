@@ -45,3 +45,17 @@ Pour arrêter/supprimer les seules ressources du laboratoire, conserver les donn
 Huit identités retrouvées dans le collecteur réel, rapports âgés de sept secondes, 5 à 10 pairs déclarés chacun ; Playwright sur le site VPN affiche douze nodes. Les huit adresses NAT distinctes ont été vérifiées dans les logs du relais. Le port TCP 4011 local est accessible, le port du LAN voisin expire. Les connexions via relais fonctionnent. Plusieurs événements DCUtR échouent avec `AttemptsExceeded(3)` : la réussite générale du hole punching reste à diagnostiquer. Les succès vers le desktop ne prouvent pas un succès entre les huit NAT.
 
 Preuves locales : `outputs/qualification/nat-summary.json`, `nat-source-check.json`, `nat-isolation.json`, `nat-dcutr.json`, `nat-browser-result.json`, `nat-governance.png`. Ce laboratoire logiciel partage un hôte et une sortie Internet ; il ne qualifie ni IPv6, ni les NAT de plusieurs opérateurs physiques.
+
+## Image du correctif DCUtR
+
+Le correctif d'identité est proposé dans [v1-network #2](https://github.com/Silicium-Project/v1-network/pull/2). Pour construire une image locale avec le composant `network` actuellement sélectionné et conserver le support Solana :
+
+```sh
+python3 infra/podman/build-local-dev.py
+# Sur un laboratoire neuf (noms libres) :
+SIL_NODE_IMAGE=localhost/silicium-node:dev-dcutr2 SIL_NODE_VERSION=1.1.27-dcutr2 python3 infra/podman/nat-lab.py 8
+```
+
+Le constructeur exige Rust 1.99.1 et les dépendances Cargo en cache, utilise temporairement les sources locales du composant réseau, restaure le lock de la chaîne et ne met aucune clé dans l'image. Le binaire indique les commits réseau/distribution ; l'image porte le commit réseau en label OCI. C'est une compilation locale de validation, distincte de l'artefact optimisé de release. L'image de release 1.1.27 est conservée.
+
+Le tunnel de ce laptop est maintenant géré par `silicium-nat-collector.service`, unité systemd utilisateur transitoire avec redémarrage automatique. État : `systemctl --user status silicium-nat-collector`. Arrêt : `systemctl --user stop silicium-nat-collector`. Après redémarrage de la machine, recréer le tunnel avant de relancer les nodes. Aucun changement de configuration VPS n'est requis.

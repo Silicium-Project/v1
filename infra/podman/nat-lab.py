@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Rootless Podman lab: each node behind an independent stateful NAT, no published ports."""
-import json, pathlib, subprocess, sys, re, time
+import json, pathlib, subprocess, sys, re, time, os
 P = pathlib.Path(__file__).resolve().parents[2]
 STATE = P / 'outputs/nat-lab'
+IMAGE = os.environ.get('SIL_NODE_IMAGE', 'localhost/silicium-node:dev-1.1.27')
+VERSION = os.environ.get('SIL_NODE_VERSION', '1.1.27')
 COUNT = int(sys.argv[1]) if len(sys.argv)>1 else 8
 if not 2 <= COUNT <= 16: raise SystemExit('count must be 2..16')
 def run(*args):
@@ -12,7 +14,7 @@ run('network','create','--subnet','172.29.0.0/24','--label','silicium.lab=nat','
 relay_data=STATE/'relay'
 relay_data.mkdir(mode=0o700)
 (relay_data/'node.toml').write_text('data_dir = "/data"\n[network]\nnetwork_id = "dev"\nlisten = ["/ip4/0.0.0.0/tcp/4011", "/ip4/0.0.0.0/udp/4011/quic-v1"]\nexternal_addresses = ["/ip4/172.29.0.2/tcp/4011", "/ip4/172.29.0.2/udp/4011/quic-v1"]\nrelay_server = true\nenable_mdns = false\nupnp = false\nbootstrap = ["/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4"]\n')
-run('run','-d','--name','sil-nat-relay','--label','silicium.lab=nat','--user=0','--network','sil-nat-wan:ip=172.29.0.2','--memory=192m','--cpus=0.25','--pids-limit=128','-v',f'{relay_data}:/data:Z','-e','SIL_APP_VERSION=1.1.27','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089','localhost/silicium-node:dev-1.1.27')
+run('run','-d','--name','sil-nat-relay','--label','silicium.lab=nat','--user=0','--network','sil-nat-wan:ip=172.29.0.2','--memory=192m','--cpus=0.25','--pids-limit=128','-v',f'{relay_data}:/data:Z','-e',f'SIL_APP_VERSION={VERSION}','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089',IMAGE)
 for attempt in range(240):
     logs=subprocess.check_output(['podman','logs','sil-nat-relay'],stderr=subprocess.STDOUT,text=True)
     match=re.search(r'12D3KooW[1-9A-HJ-NP-Za-km-z]+',logs)
@@ -55,6 +57,6 @@ port = 8760
 level = "info"
 '''
     (data/'node.toml').write_text(config)
-    run('run','-d','--name',f'sil-nat-node-{i}','--label','silicium.lab=nat','--user=0','--network',f'container:{ns}','--memory=192m','--cpus=0.25','--pids-limit=128','--security-opt=no-new-privileges','-v',f'{data}:/data:Z','-e','SIL_APP_VERSION=1.1.27','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089','localhost/silicium-node:dev-1.1.27')
+    run('run','-d','--name',f'sil-nat-node-{i}','--label','silicium.lab=nat','--user=0','--network',f'container:{ns}','--memory=192m','--cpus=0.25','--pids-limit=128','--security-opt=no-new-privileges','-v',f'{data}:/data:Z','-e',f'SIL_APP_VERSION={VERSION}','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089',IMAGE)
     print(f'node {i}: {lan}.2 -> stateful NAT 172.29.0.{i+10}',flush=True)
-(STATE/'manifest.json').write_text(json.dumps({'count':COUNT,'image':run('image','inspect','localhost/silicium-node:dev-1.1.27','--format','{{.Id}}'),'limitation':'Shared laptop upstream NAT; distinct container NATs. No hole-punch success implied.'},indent=2))
+(STATE/'manifest.json').write_text(json.dumps({'count':COUNT,'image':run('image','inspect',IMAGE,'--format','{{.Id}}'),'limitation':'Shared laptop upstream NAT; distinct container NATs. No hole-punch success implied.'},indent=2))
