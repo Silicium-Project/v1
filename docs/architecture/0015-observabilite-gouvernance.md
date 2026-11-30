@@ -69,7 +69,7 @@ un ordre global parfait entre machines.
 
 Les valeurs de réputation locale, dérivée, preuves, scopes de confiance et capacité
 sont conservées dans le snapshot. La lecture on-chain distingue `pending`, `valid`,
-`absent`, `rpc_error` et `stale`, en conservant la dernière valeur connue en erreur.
+`absent`, `rpc_error`, `stale` et `not_configured`, en conservant la dernière valeur connue en erreur.
 
 ## Stockage et accès opérateur
 
@@ -77,21 +77,33 @@ Une base SQLite séparée évite de recopier la télémétrie à chaque mutation
 compte. Par défaut : `<SIL_API_STORE>.observations`. Le chemin est configurable
 par `SIL_API_GOVERNANCE_STORE`.
 
-`GET /v1/governance?from=<UTC ms>&to=<UTC ms>` exige un bearer opérateur distinct
-et renvoie une fenêtre de 24 heures maximum, plafonnée à 2 000 rapports. Une
-fenêtre tronquée est signalée dans l'API et dans le site. Les rapports détaillés
-sont retenus trente jours. Cette première implémentation ne dispose pas encore
-de séries agrégées sur 90 jours ni d'une pagination exhaustive par tâche.
+`GET /v1/governance?from=<UTC ms>&to=<UTC ms>` fournit une fenêtre de
+24 heures maximum, plafonnée à 2 000 rapports. `match=<identifiant exact>` permet
+une recherche indexée par node, job, acteur ou type sur trente jours. L'inventaire
+des derniers rapports est séparé : un node silencieux ne disparaît pas simplement
+parce que les rapports récents ont rempli la fenêtre. Les réponses sont bornées
+à 16 Mio par ensemble de rapports et indiquent leur troncature.
 
-Configurer `SIL_API_NETWORK_ID` et `SIL_API_GOVERNANCE_TOKEN_SHA256` (empreinte
-hexadécimale SHA-256 du bearer), ou un bearer dédié via
-`SIL_API_GOVERNANCE_TOKEN`. Une configuration sans jeton refuse la lecture.
-Le jeton de contrôle du node n'est pas réutilisé dans le navigateur.
+Les détails sont retenus trente jours. Des agrégats horaires CPU/RAM pondérés
+restent disponibles jusqu'à quatre-vingt-dix jours. La route protégée
+`/v1/governance/evidence?node=...&boot=...&sequence=...` exporte les octets du
+rapport et la signature d'origine, sans reconstruire le JSON signé.
 
-En dev, le workflow fournit seulement l'empreinte du secret d'environnement
-`SIL_GOVERNANCE_OPERATOR_TOKEN` à l'unité. Le site conserve le bearer uniquement
-en mémoire et l'efface à la fermeture de l'accès. Aucune donnée détaillée n'est
-accessible publiquement sans cette authentification.
+En dev, `SIL_API_GOVERNANCE_ACCESS=dev_vpn` et `SIL_API_NETWORK_ID=dev`
+remplacent le bearer opérateur. L'adresse TCP source doit appartenir à
+`10.77.0.0/24`. Seul un proxy sur loopback peut fournir une adresse via un unique
+`X-Real-IP`, que Caddy remplace par `{remote_host}`. Une requête locale sans cette
+provenance, une source extérieure, un en-tête multiple ou malformé sont refusés.
+Un ancien bearer ne contourne jamais cette règle. Tous les membres du VPN dev
+peuvent lire cette vue ; ce mode n'implémente pas de rôles individuels par membre.
+La configuration refuse ce mode pour un autre environnement.
+
+Le site ouvre automatiquement le graphe lorsqu'il reçoit une réponse autorisée.
+Aucun bearer opérateur n'est demandé ou stocké en mode VPN. Une perte d'autorisation
+vide les données affichées ; fermer la vue efface aussi l'état local. Les réponses
+protégées sont `no-store`. Les autres environnements conservent le mécanisme
+opérateur existant et ne deviennent pas accessibles par simple présence sur un VPN.
+Les clés des nodes restent nécessaires pour signer les rapports collectés.
 
 Le VPS dev envoie vers `http://127.0.0.1:8081`. Les clients dev utilisent l'URL
 de télémétrie configurée, sinon `https://dev.siliciumlabs.org`.
@@ -105,7 +117,8 @@ de télémétrie configurée, sinon `https://dev.siliciumlabs.org`.
 - Recherche de node/job/événement et chronologie des acteurs et observateurs.
 - Filtrage par rôle et état, pause, période et relecture temporelle.
 - Export de la fenêtre, compteurs de pertes et trous de séquence visibles.
-- Liste accessible des nodes ; graphe limité à 100 nodes avec avertissement.
+- Regroupement des grands graphes sans perdre les membres ; ouverture et pagination
+  par groupes de 100 nodes, liste accessible et conservation de la sélection.
 
 Le graphe représente les observations disponibles, pas un inventaire omniscient.
 Les nodes anciens ou non mis à jour restent sans télémétrie. La vue consolidée ne
@@ -124,14 +137,35 @@ backlog et refus d'accès. Playwright couvre graphe, chronologie, relecture,
 clavier, mobile, non-persistance du secret et contrôles WCAG A/AA.
 
 Les tests Playwright déployés utilisent `E2E_DEPLOYED=1`, `E2E_BASE_URL` et
-`GOVERNANCE_E2E_TOKEN`. Pour un tunnel HTTPS local, `E2E_HOST_HEADER` et
-`E2E_INSECURE_TLS=1` permettent le contrôle du site dev à travers SSH.
+`E2E_DEPLOYED_VPN=1` pour le mode VPN, ou `GOVERNANCE_E2E_TOKEN` pour
+les environnements utilisant encore un bearer. `E2E_PROXY=socks5://127.0.0.1:18080`
+permet un accès par tunnel SSH. `E2E_INSECURE_TLS=1` sert uniquement aux
+qualifications explicites de l’ancien endpoint à certificat interne ; cela ne
+qualifie pas le certificat du nouveau domaine.
 
 La campagne réseau existante teste déjà perte de worker, vérificateur silencieux,
 reconnexion tardive et erreurs de chaîne simulées. Ce sont des scénarios de tests,
 pas des preuves d'une panne réellement injectée sur le VPS.
 
-La dette de taille de fichiers antérieure est suivie par l'issue #13. Les alertes
-externes, la surveillance indépendante du collecteur, les agrégats longs, le
-budget de charge à grande échelle et les scénarios de panne non exécutés restent
-des critères ouverts de la milestone ; un déploiement du socle ne les clôt pas.
+Le watchdog systemd du collecteur dépend d'une lecture SQLite bornée réussie ;
+il ne remplace pas une surveillance externe du VPS. La qualification de charge
+navigateur utilise 503 identités synthétiques signées, et non 503 machines réelles.
+Les tests VPN utilisent deux proxys locaux représentant des sources autorisées et
+refusées ; la qualification déployée doit ensuite vérifier le Caddy réel.
+
+## Disponibilité des ressources du processus
+
+Les snapshots ajoutent RSS, mémoire virtuelle, swap et I/O cumulées du processus,
+ainsi qu'un état de disponibilité. Sous Linux, les octets de stockage proviennent
+de `/proc/self/io` : ils excluent les lectures satisfaites depuis le cache mémoire.
+Sur les autres systèmes pris en charge, la source est `sysinfo_process` et conserve
+la sémantique des compteurs de l'OS. Les débits utilisent un intervalle monotone
+d'au moins une seconde ; le premier échantillon, une indisponibilité et une remise
+à zéro du compteur ne sont pas présentés comme un débit nul. Un échantillon réutilisé
+conserve sa date réelle. Une ancienne version est marquée « non collecté » dans le
+site. Ces valeurs concernent le processus, pas une attribution comptable par tâche.
+
+La milestone reste ouverte tant que les critères non exécutés ne sont pas établis,
+notamment la couverture des clients physiques, la qualification du nouveau domaine,
+la supervision externe et les scénarios de panne restants. Une CI verte ne vaut pas
+validation d'un chemin qui n'a pas été testé sur l'environnement déployé.

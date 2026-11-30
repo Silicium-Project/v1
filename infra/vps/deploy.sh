@@ -46,15 +46,12 @@ if [[ -f "$root/dist/linux-amd64/app-version" ]]; then
   sed -i "s/^Environment=SIL_APP_VERSION=.*/Environment=SIL_APP_VERSION=$app_version/" "$stage/silicium-node$suffix.service"
 fi
 
-# Development observation namespace and dedicated operator credential hash.
-# Only the hash is put in the unit; the bearer token stays in the development secret store.
+# Development governance reads use the verified VPN source, without an operator bearer.
 if [[ "$env_name" == dev ]]; then
   printf '\n[Service]\nEnvironment=SIL_OBSERVABILITY_URL=http://127.0.0.1:8081\n' >> "$stage/silicium-node-dev.service"
   printf '\n[Service]\nEnvironment=SIL_API_NETWORK_ID=dev\nType=notify\nNotifyAccess=main\nWatchdogSec=90\n' >> "$stage/silicium-api-dev.service"
-  if [[ -n "${SIL_GOVERNANCE_TOKEN_SHA256:-}" ]]; then
-    [[ "$SIL_GOVERNANCE_TOKEN_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid governance token hash" >&2; exit 1; }
-    printf 'Environment=SIL_API_GOVERNANCE_TOKEN_SHA256=%s\n' "$SIL_GOVERNANCE_TOKEN_SHA256" >> "$stage/silicium-api-dev.service"
-  fi
+  printf 'Environment=SIL_API_GOVERNANCE_ACCESS=dev_vpn\n' >> "$stage/silicium-api-dev.service"
+
 fi
 
 # Clé et known_hosts explicites : sous WSL, ~/.ssh n'est pas celui de Windows (aucune clé trouvée,

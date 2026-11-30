@@ -68,6 +68,20 @@ jobs:
           done
           cd apps/web
           npx playwright test --output=test-results-scale
+      - name: Browser VPN access boundary without operator tokens
+        env:
+          FIXTURE_DB: /tmp/governance-vpn.db
+          FIXTURE_WEB: ${{ github.workspace }}/apps/web/dist
+          FIXTURE_VPN: 1
+          E2E_VPN: 1
+        run: |
+          (cd services/api && go run ./tools/governance-fixture) > /tmp/vpn-collector.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8084/health; then break; fi
+            sleep 1
+          done
+          cd apps/web
+          npx playwright test --output=test-results-vpn
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -76,6 +90,7 @@ jobs:
           path: |
             apps/web/playwright-report
             apps/web/test-results
+            apps/web/test-results-vpn
             apps/web/test-results-scale
   multinode:
     runs-on: ubuntu-24.04
