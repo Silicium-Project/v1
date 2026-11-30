@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rootless Podman lab: each node behind an independent stateful NAT, no published ports."""
-import json, pathlib, subprocess, sys
+import json, pathlib, subprocess, sys, re, time
 P = pathlib.Path(__file__).resolve().parents[2]
 STATE = P / 'outputs/nat-lab'
 COUNT = int(sys.argv[1]) if len(sys.argv)>1 else 8
@@ -9,6 +9,20 @@ def run(*args):
     return subprocess.check_output(['podman', *map(str,args)], text=True).strip()
 STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
 run('network','create','--subnet','172.29.0.0/24','--label','silicium.lab=nat','sil-nat-wan')
+relay_data=STATE/'relay'
+relay_data.mkdir(mode=0o700)
+(relay_data/'node.toml').write_text('data_dir = "/data"\n[network]\nnetwork_id = "dev"\nlisten = ["/ip4/0.0.0.0/tcp/4011", "/ip4/0.0.0.0/udp/4011/quic-v1"]\nexternal_addresses = ["/ip4/172.29.0.2/tcp/4011", "/ip4/172.29.0.2/udp/4011/quic-v1"]\nrelay_server = true\nenable_mdns = false\nupnp = false\nbootstrap = ["/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4"]\n')
+run('run','-d','--name','sil-nat-relay','--label','silicium.lab=nat','--user=0','--network','sil-nat-wan:ip=172.29.0.2','--memory=192m','--cpus=0.25','--pids-limit=128','-v',f'{relay_data}:/data:Z','-e','SIL_APP_VERSION=1.1.27','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089','localhost/silicium-node:dev-1.1.27')
+for attempt in range(240):
+    logs=subprocess.check_output(['podman','logs','sil-nat-relay'],stderr=subprocess.STDOUT,text=True)
+    match=re.search(r'12D3KooW[1-9A-HJ-NP-Za-km-z]+',logs)
+    if match:
+        relay_peer=match.group()
+        break
+    time.sleep(.5)
+else:
+    raise SystemExit('relay not ready: inspect podman logs sil-nat-relay')
+(STATE/'wan-relay-peer.txt').write_text(relay_peer)
 for i in range(1,COUNT+1):
     lan=f'10.210.{i}'
     run('network','create','--internal','--subnet',lan+'.0/24','--label','silicium.lab=nat',f'sil-nat-lan-{i}')
@@ -33,7 +47,7 @@ network_id = "dev"
 listen = ["/ip4/0.0.0.0/tcp/4011", "/ip4/0.0.0.0/udp/4011/quic-v1"]
 enable_mdns = false
 upnp = false
-bootstrap = ["/ip4/213.32.68.67/udp/4002/quic-v1/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4", "/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4"]
+bootstrap = ["/ip4/172.29.0.2/udp/4011/quic-v1/p2p/{relay_peer}", "/ip4/172.29.0.2/tcp/4011/p2p/{relay_peer}"]
 [control]
 bind = "127.0.0.1"
 port = 8760
