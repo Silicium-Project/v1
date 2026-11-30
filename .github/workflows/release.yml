@@ -12,6 +12,7 @@ permissions:
 # Channel of the desktop builds: the development builds look for updates on the development site (VPN) and
 # every five minutes; production builds on the public site every six hours.
 env:
+  RUSTUP_TOOLCHAIN: 1.99.1
   SIL_DISTRIBUTION_COMMIT: ${{ github.sha }}
   SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
 concurrency:
@@ -39,6 +40,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -51,6 +53,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: Verify qualified crypto build across all component lockfiles
+        working-directory: network
+        run: |
+          python3 -m unittest discover -s tools -p 'test_crypto_build.py' -v
+          python3 tools/check_crypto_build.py Cargo.lock ../chain/adapter/Cargo.lock ../chain/devnet-job/Cargo.lock ../chain/e2e/Cargo.lock ../chain/node/Cargo.lock ../chain/program/Cargo.lock
+      - name: Install pinned dependency tools
+        run: bash network/tools/install_dependency_tools.sh "$RUNNER_TEMP/dependency-bin"
+      - name: Dependency policy including advisory checks
+        working-directory: network
+        run: python3 tools/check_dependency_policy.py
       - name: Network - wasm test engines, format, clippy, tests
         working-directory: network
         run: |
@@ -94,6 +106,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -155,6 +168,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -212,6 +226,8 @@ jobs:
           name: dist-linux-amd64
           path: dist/linux-amd64
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -273,6 +289,8 @@ jobs:
           name: dist-linux-amd64
           path: dist/linux-amd64
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |

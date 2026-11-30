@@ -114,7 +114,9 @@ de télémétrie configurée, sinon `https://dev.siliciumlabs.org`.
 - Graphe des observations orientées, chemins relayés, présence et silence.
 - Sélection au clavier et à la souris d'un node ou d'une connexion.
 - Ressources, historique CPU disponible et réputations séparées dans la fiche.
-- Recherche de node/job/événement et chronologie des acteurs et observateurs.
+- Recherche de node/job/événement et chronologie des acteurs et observateurs,
+  paginée par 50 événements ; changer de page met la vue en pause sans tronquer
+  les événements exportés ni modifier les identifiants des preuves.
 - Filtrage par rôle et état, pause, période et relecture temporelle.
 - Export de la fenêtre, compteurs de pertes et trous de séquence visibles.
 - Regroupement des grands graphes sans perdre les membres ; ouverture et pagination
@@ -169,3 +171,8 @@ La milestone reste ouverte tant que les critères non exécutés ne sont pas ét
 notamment la couverture des clients physiques, la qualification du nouveau domaine,
 la supervision externe et les scénarios de panne restants. Une CI verte ne vaut pas
 validation d'un chemin qui n'a pas été testé sur l'environnement déployé.
+
+La livraison applique aussi le contrôle de dépendances avant déploiement. Le garde
+crypto qualifie les versions et le compilateur utilisés par les composants et la
+chaîne, et les mêmes exceptions documentées s'appliquent à deny et audit. La
+qualification ne couvre pas les compilations personnalisées hors de ces conditions.
