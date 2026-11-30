@@ -27,8 +27,9 @@ action="${2:-}"
 arg="${3:-}"
 
 case "$env_name" in
-  prod) sfx=""; base="https://siliciumlabs.org"; ca="" ;;
-  dev) sfx="-dev"; base="https://10.77.0.1:8443"
+  prod) sfx=""; base="https://siliciumlabs.org"; ca=""; le_cert="" ;;
+  dev) sfx="-dev"; base="https://dev.siliciumlabs.org"
+       le_cert="/etc/caddy/certs/dev.siliciumlabs.org/fullchain.pem"
        ca=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt ;;
   *) usage ;;
 esac
@@ -109,7 +110,9 @@ case "$action" in
     ;;
   probe)
     [[ "$arg" =~ ^/[A-Za-z0-9._/-]*$ ]] || { echo "chemin refusé : $arg" >&2; exit 2; }
-    if [[ -n "$ca" ]]; then
+    if [[ -n "$le_cert" && -s "$le_cert" ]]; then
+      curl -fsS --max-time 20 "$base$arg" > /dev/null
+    elif [[ -n "$ca" && -s "$ca" ]]; then
       curl -fsS --max-time 20 --cacert "$ca" "$base$arg" > /dev/null
     else
       curl -fsS --max-time 20 "$base$arg" > /dev/null

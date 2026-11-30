@@ -12,9 +12,9 @@ ssh_opts=(-o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i 
 
 case "${SIL_ENV:-prod}" in
   prod) suffix=""; api_port=8080; base="https://siliciumlabs.org" ;;
-  # dev : site joignable seulement par le VPN (10.77.0.1:8443, CA interne de Caddy). Le contrôle se fait
+  # dev : site joignable seulement par le VPN (dev.siliciumlabs.org -> 10.77.0.1). Le contrôle se fait
   # donc depuis le serveur, qui est sur le VPN ; le runner de CI ne peut pas l'atteindre.
-  dev) suffix="-dev"; api_port=8081; base="https://10.77.0.1:8443" ;;
+  dev) suffix="-dev"; api_port=8081; base="https://dev.siliciumlabs.org" ;;
   *) echo "SIL_ENV inconnu : ${SIL_ENV}" >&2; exit 1 ;;
 esac
 opt="/opt/silicium$suffix"
@@ -35,7 +35,7 @@ for bin in silicium-node silicium-api; do
 done
 
 # 3. Local API answers on the server, and the site answers: publicly for prod, from the server over
-# the VPN for dev (the helper probes with the CA that Caddy generated; the deploy account cannot read it).
+# the VPN for dev (the helper probes dev.siliciumlabs.org via 10.77.0.1).
 ssh "${ssh_opts[@]}" "$host" "curl -fsS --max-time 10 http://127.0.0.1:$api_port/health > /dev/null"
 echo "ok api locale"
 if [ "$SIL_ENV" = dev ]; then

@@ -26,7 +26,7 @@ case "${SIL_ENV:-prod}" in
     expected_pkg="silicium-dev"
     repo_file="silicium-dev.repo"
     repo_name="Silicium (dev)"
-    base_url="https://10.77.0.1:8443/download"
+    base_url="https://dev.siliciumlabs.org/download"
     ;;
   *) echo "SIL_ENV inconnu : ${SIL_ENV}" >&2; exit 1 ;;
 esac

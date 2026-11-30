@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Met en place le VPN WireGuard du site de dev (canal dev uniquement).
-# Le site dev n'est plus public : Caddy l'écoute sur 10.77.0.1:8443, joignable seulement par les pairs
-# du VPN, avec le certificat de la CA interne de Caddy (tls internal). La prod n'est pas modifiée.
+# Caddy sert DEV_DOMAIN (dev.siliciumlabs.org -> 10.77.0.1) sur :443 en coupant toute IP hors
+# du VPN WireGuard (10.77.0.0/24) et du serveur local. TLS utilise le certificat Let's Encrypt
+# issu par certbot DNS-01 (/etc/letsencrypt/live/$DEV_DOMAIN), ou tls internal tant qu'il est absent.
 #
 # Usage, sur le VPS, en root :  sudo SIL_DOMAIN=<domaine de prod> bash install-server.sh
 # Idempotent. Sauvegarde le Caddyfile avant toute modification et ne le remplace que si Caddy le valide.
@@ -11,11 +12,15 @@ WG_IF=wg0
 WG_ADDR=10.77.0.1
 WG_NET=10.77.0.0/24
 WG_PORT=51820
-DEV_SITE_PORT=8443
+DEV_DOMAIN="${DEV_DOMAIN:-dev.siliciumlabs.org}"
+DEV_SITE_PORT=443
 DEV_API_PORT=8081
 DEV_PUBLIC_HOST=vps-910c1dbc.vps.ovh.net
 CADDYFILE=/etc/caddy/Caddyfile
 WG_CONF="/etc/wireguard/$WG_IF.conf"
+CADDY_CERT_DIR="/etc/caddy/certs/$DEV_DOMAIN"
+LE_LIVE_DIR="/etc/letsencrypt/live/$DEV_DOMAIN"
+DEPLOY_HOOK="/etc/letsencrypt/renewal-hooks/deploy/silicium-dev-caddy"
 CA_ROOT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 MARK="# Managed by Silicium dev VPN"
 
@@ -65,20 +70,51 @@ echo "sauvegarde : $backup"
 
 work="$(mktemp)"
 trap 'rm -f "$work"' EXIT
-# Retire l'ancien bloc public du dev et tout bloc VPN précédent, puis écrit le bloc VPN (lié à $WG_ADDR).
-awk -v host="$DEV_PUBLIC_HOST" -v vpn="https://$WG_ADDR:$DEV_SITE_PORT {" '
-  $0 == host " {" || $0 == vpn { skip = 1; next }
+# Retire l'ancien bloc public du dev et tout bloc VPN/domaine précédent, puis écrit le bloc dev (VPN uniquement).
+awk -v host="$DEV_PUBLIC_HOST" -v old_vpn="https://$WG_ADDR:8443 {" -v domain="$DEV_DOMAIN" '
+  $0 == host " {" || $0 == old_vpn || $0 == domain " {" || $0 == "https://" domain " {" { skip = 1; next }
   /^# Site DEV/ { next }
   skip { if ($0 == "}") skip = 0; next }
   { print }
 ' "$CADDYFILE" > "$work"
 
+tls_line="tls internal"
+if [[ -s "$LE_LIVE_DIR/fullchain.pem" && -s "$LE_LIVE_DIR/privkey.pem" ]]; then
+  caddy_owner="root"
+  caddy_group="root"
+  if id -u caddy >/dev/null 2>&1; then
+    caddy_owner="caddy"
+    caddy_group="caddy"
+  fi
+  install -d -o "$caddy_owner" -g "$caddy_group" -m 0750 /etc/caddy/certs "$CADDY_CERT_DIR"
+  install -o "$caddy_owner" -g "$caddy_group" -m 0644 "$LE_LIVE_DIR/fullchain.pem" "$CADDY_CERT_DIR/fullchain.pem"
+  install -o "$caddy_owner" -g "$caddy_group" -m 0600 "$LE_LIVE_DIR/privkey.pem" "$CADDY_CERT_DIR/privkey.pem"
+  install -d -m 0755 "$(dirname "$DEPLOY_HOOK")"
+  cat > "$DEPLOY_HOOK" <<HOOK
+#!/usr/bin/env bash
+set -euo pipefail
+case "\${RENEWED_LINEAGE:-}" in
+  "$LE_LIVE_DIR")
+    install -d -o "$caddy_owner" -g "$caddy_group" -m 0750 /etc/caddy/certs "$CADDY_CERT_DIR"
+    install -o "$caddy_owner" -g "$caddy_group" -m 0644 "$LE_LIVE_DIR/fullchain.pem" "$CADDY_CERT_DIR/fullchain.pem"
+    install -o "$caddy_owner" -g "$caddy_group" -m 0600 "$LE_LIVE_DIR/privkey.pem" "$CADDY_CERT_DIR/privkey.pem"
+    systemctl reload caddy
+    ;;
+esac
+HOOK
+  chmod 0755 "$DEPLOY_HOOK"
+  tls_line="tls $CADDY_CERT_DIR/fullchain.pem $CADDY_CERT_DIR/privkey.pem"
+fi
+
 cat >> "$work" <<CADDY
 
-# Site DEV : joignable seulement depuis le VPN WireGuard ($WG_NET), certificat de la CA interne de Caddy.
-https://$WG_ADDR:$DEV_SITE_PORT {
-	bind $WG_ADDR
-	tls internal
+# Site DEV : $DEV_DOMAIN (-> $WG_ADDR), joignable seulement depuis le VPN WireGuard ($WG_NET).
+$DEV_DOMAIN {
+	@outside {
+		not remote_ip $WG_NET 127.0.0.1 ::1
+	}
+	abort @outside
+	$tls_line
 	encode zstd gzip
 	# Adresse réelle du client pour les limites de débit de l'API (header_up remplace la valeur du client).
 	reverse_proxy 127.0.0.1:$DEV_API_PORT {
@@ -97,8 +133,7 @@ if ! SIL_DOMAIN="$SIL_DOMAIN" caddy validate --config "$work" --adapter caddyfil
   exit 1
 fi
 install -o root -g root -m 0644 "$work" "$CADDYFILE"
-# Redémarrage (pas rechargement) : un changement d'adresse d'écoute ne se recharge pas à chaud, et le
-# port 8443 est déjà tenu par l'ancienne configuration. Coupure brève de la prod, le temps du redémarrage.
+# Redémarrage (pas rechargement) : libère l'ancien port 8443 si présent. Coupure brève de la prod.
 if ! systemctl restart caddy; then
   echo "Redémarrage Caddy refusé : restauration de $backup" >&2
   cp -p "$backup" "$CADDYFILE"
@@ -106,16 +141,18 @@ if ! systemctl restart caddy; then
   exit 1
 fi
 
-# 4. Vérifications et données à transmettre (publiques : empreinte de la CA, clé publique du serveur).
-ss -tlnp | grep -q "$WG_ADDR:$DEV_SITE_PORT" || { echo "Caddy n'écoute pas sur $WG_ADDR:$DEV_SITE_PORT" >&2; exit 1; }
-echo "Site dev : https://$WG_ADDR:$DEV_SITE_PORT (VPN uniquement)"
+# 4. Vérifications et données à transmettre (publiques : clé publique du serveur, état TLS).
+ss -tlnp | grep -qE "(\*|0\.0\.0\.0|\[::\]|$WG_ADDR):$DEV_SITE_PORT" || { echo "Caddy n'écoute pas sur :$DEV_SITE_PORT" >&2; exit 1; }
+echo "Site dev : https://$DEV_DOMAIN (VPN uniquement, DNS -> $WG_ADDR)"
 echo "Clé publique du serveur : $(wg show "$WG_IF" public-key)"
 echo "Endpoint : $DEV_PUBLIC_HOST:$WG_PORT"
 echo "Ajouter un pair : sudo bash infra/vpn/manage-peer.sh add <nom> <clé publique>"
-if [[ -s "$CA_ROOT" ]]; then
-  echo "Empreinte SHA-256 de la CA dev (à vérifier hors bande avant installation) :"
-  openssl x509 -in "$CA_ROOT" -noout -fingerprint -sha256
+if [[ -s "$CADDY_CERT_DIR/fullchain.pem" ]]; then
+  echo "Certificat TLS dev actif : $CADDY_CERT_DIR/fullchain.pem"
 else
-  echo "CA interne pas encore générée : ouvrir une fois https://$WG_ADDR:$DEV_SITE_PORT via le VPN puis relancer." >&2
+  echo "Certificat Let's Encrypt absent ($LE_LIVE_DIR) : mode tls internal temporaire." >&2
+  echo "Pour activer TLS public via DNS-01 OVH :" >&2
+  echo "  apt-get install -y python3-certbot-dns-ovh && certbot certonly --dns-ovh --dns-ovh-credentials /etc/letsencrypt/ovh.ini -d $DEV_DOMAIN" >&2
+  echo "Puis relancer : sudo SIL_DOMAIN=$SIL_DOMAIN bash infra/vpn/install-server.sh" >&2
 fi
 echo "VPN_DEV_OK"

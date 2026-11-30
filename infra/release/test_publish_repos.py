@@ -191,7 +191,7 @@ elif cmd == "release":
             "silicium-dev",
             "silicium",
             "silicium-dev.repo",
-            "https://10.77.0.1:8443/download/dnf/",
+            "https://dev.siliciumlabs.org/download/dnf/",
             "silicium-dev-1.1.25-1.x86_64.rpm",
             "silicium-dev_1.1.25_amd64.deb",
         ),

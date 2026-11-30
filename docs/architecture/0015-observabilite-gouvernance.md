@@ -94,7 +94,7 @@ en mémoire et l'efface à la fermeture de l'accès. Aucune donnée détaillée 
 accessible publiquement sans cette authentification.
 
 Le VPS dev envoie vers `http://127.0.0.1:8081`. Les clients dev utilisent l'URL
-de télémétrie configurée, sinon `https://10.77.0.1:8443`.
+de télémétrie configurée, sinon `https://dev.siliciumlabs.org`.
 `SIL_OBSERVABILITY_URL` permet une adresse explicite.
 
 ## Page de gouvernance
