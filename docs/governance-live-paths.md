@@ -41,3 +41,11 @@ La vue directe demande et conserve les 200 derniers rapports ; l’inventaire co
 Les rapports sont immuables côté interface (réactivité superficielle), les détails JSON ne sont générés qu’à l’ouverture et les trajectoires ne sont calculées qu’après sélection d’une tâche. Les événements déjà reçus ne sont pas retraités à chaque simple avancée de l’horloge directe.
 
 Mesure locale Playwright sur le même échantillon réel de 360 rapports / 11 nodes : affichage 1125 → 360 ms, travail navigateur sur dix secondes 1,39 → 0,28 s, tas JS 33,9 → 9,7 Mo ; JSON initial 7,55 → 4,28 Mo. Mesure ponctuelle locale, sans prétendre représenter la latence VPN ; les captures et mesures sont conservées dans `outputs/qualification/governance-*-local.json` du checkout de qualification.
+
+Contrôle du site dev après déploiement (workflow 46711577887) : stream connecté, réception incrémentale sans polling complet, 11 nodes, aucun jeton et aucune erreur JavaScript. Le VPN local étant sans adresse à ce moment-là, ce contrôle passe par un tunnel SSH vers l’adresse privée du VPS, avec TLS valide ; il ne qualifie pas la connectivité VPN actuelle du laptop. Sur ce parcours réel, le travail navigateur observé passe de 1,13 à 0,53 s et le tas JS de 45,6 à 11,6 Mo. Les temps d’ouverture de 1,3 et 1,5 s incluent des transferts/cache différents et ne constituent pas une mesure contrôlée du démarrage.
+
+## Gestion du laboratoire
+
+Le service utilisateur et les commandes `sil-nat-lab start|stop|status|scale N` sont dans [infra/podman](../infra/podman/README.md). Le nombre désiré (0–16) est durable ; les identités/données et NAT indépendants restent conservés lors d'une réduction. Six tests simulés et les cycles réels 8 → 9 → 8 / arrêt-redémarrage valident la gestion. Les règles sont vérifiées par nft avant application et réparées après une interruption partielle. Le tunnel collecteur est désormais une unité persistante associée, configurée localement sans clé embarquée.
+
+Après le redémarrage du laptop, le VPN `sildev3` est absent. Le tunnel attend son retour ; certaines files de télémétrie ont saturé et déclarent des pertes. Les traces ne sont pas effacées et l'état sain des conteneurs ne doit pas être interprété comme une collecte complète. La réactivation du VPN requiert les droits administrateur locaux ; aucun accès root au VPS n'est requis.

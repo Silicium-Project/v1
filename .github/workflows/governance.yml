@@ -23,6 +23,8 @@ jobs:
       - name: Preserve installers through deployment and failure
         run: |
           docker run --rm --network=none -v "$PWD/infra/vps/deploy-governance-web.sh:/wrapper.sh:ro" -v "$PWD/tools/test-governance-web.sh:/test.sh:ro" ubuntu:24.04 bash /test.sh
+      - name: Test rootless lab lifecycle
+        run: PYTHONPATH=infra/podman python3 -m unittest discover -s infra/podman/tests -v
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod
