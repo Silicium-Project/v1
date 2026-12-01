@@ -34,4 +34,14 @@ Cinq tests utilisent un véritable dnsmasq, sur un port local non privilégié e
 python3 -m unittest discover -s infra/vpn -p 'test_dns.py' -v
 ```
 
-Le service n'a pas encore été installé sur le VPS : le compte de déploiement disponible n'a pas les droits pour installer un service système ou ouvrir le DNS sur l'interface VPN. Les tests locaux ne constituent pas une validation du déploiement serveur.
+Le service n'a pas encore été installé sur le VPS : la session SSH disponible exige une authentification sudo interactive pour installer le service système. Les tests locaux ne constituent pas une validation du déploiement serveur.
+
+## Profils Linux existants
+
+Après l'installation du service serveur, appliquer la résolution au profil NetworkManager actif :
+
+```sh
+bash infra/vpn/configure-client.sh sildev3
+```
+
+Cette commande vérifie le résolveur privé avant tout changement, ne modifie pas hosts, ne change pas les clés WireGuard et restaure les anciens paramètres DNS en cas d'échec. Le domaine dev utilise le DNS du VPN ; les autres domaines conservent le DNS habituel du poste. Les profils wg-quick et ceux d'autres systèmes doivent être réimportés avec le champ DNS inclus par le générateur.
