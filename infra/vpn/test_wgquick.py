@@ -18,6 +18,7 @@ class ProfileTests(unittest.TestCase):
     def test_roundtrip_preserves_every_original_byte(self):
         updated = configure(PROFILE)
         self.assertIn('~dev.siliciumlabs.org', updated)
+        self.assertIn('PostDown = resolvectl revert %i || true', updated)
         self.assertEqual(configure(updated, remove=True), PROFILE)
         self.assertEqual(configure(updated), updated)
         self.assertEqual(updated.split('[Peer]')[1], PROFILE.split('[Peer]')[1])

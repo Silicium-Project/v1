@@ -9,7 +9,7 @@ BLOCK = '''# BEGIN Silicium dev DNS
 PostUp = resolvectl dns %i 127.0.0.55:1054
 PostUp = resolvectl domain %i ~dev.siliciumlabs.org
 PostUp = resolvectl default-route %i no
-PostDown = resolvectl revert %i
+PostDown = resolvectl revert %i || true
 # END Silicium dev DNS
 '''
 
