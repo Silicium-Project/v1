@@ -20,7 +20,7 @@ Les anciens rapports ne contiennent pas le pair intermédiaire perdu par l'ancie
 
 ## Qualification effectuée
 
-- Web : 347 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
+- Web : 348 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
 - API : suite Go complète avec détecteur de courses et go vet ; reprise, rétention, limites de curseur, refus d'accès et stream HTTP/2 maintenu après une période inactive.
 - Réseau : 55 tests sil-net et 116 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
 - Parcours réel local : trois nodes libp2p, chaîne simulée FakeChain sans paiement Solana ; une tâche avec publication, claim, calcul, submit, vérification et finalisation. Une qualification supplémentaire vérifie les téléchargements attribués à leur tâche, fragment et tentative. Le navigateur reconstitue 64 étapes et 21 sauts, sans référence manquante pour cet échantillon.
