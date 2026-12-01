@@ -18,13 +18,13 @@
     "apps/web": {
       "repository": "Silicium-Project/v1-web",
       "path": "apps/web",
-      "commit": "5d87eff58eefb44b4fff6596e920546c0455015a",
+      "commit": "e74592e13d15662d7cc7d054556bfaae8c4c7516",
       "visibility": "private"
     },
     "services/api": {
       "repository": "Silicium-Project/v1-api",
       "path": "services/api",
-      "commit": "3cfb65394b796f7ec7552a0d8574f8a853e17279",
+      "commit": "d37a9054c53ea54c5c0021a36ee6515b60855e48",
       "visibility": "private"
     },
     "chain": {

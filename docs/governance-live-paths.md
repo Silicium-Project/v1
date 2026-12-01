@@ -20,7 +20,7 @@ Les anciens rapports ne contiennent pas le pair intermédiaire perdu par l'ancie
 
 ## Qualification effectuée
 
-- Web : 348 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
+- Web : 349 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
 - API : suite Go complète avec détecteur de courses et go vet ; reprise, rétention, limites de curseur, refus d'accès et stream HTTP/2 maintenu après une période inactive.
 - Réseau : 55 tests sil-net et 116 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
 - Parcours réel local : trois nodes libp2p, chaîne simulée FakeChain sans paiement Solana ; une tâche avec publication, claim, calcul, submit, vérification et finalisation. Une qualification supplémentaire vérifie les téléchargements attribués à leur tâche, fragment et tentative. Le navigateur reconstitue 64 étapes et 21 sauts, sans référence manquante pour cet échantillon.
@@ -33,3 +33,11 @@ Les traces et captures sont dans le checkout de qualification `v1-governance-fol
 Les composants sont proposés dans `v1-web#2`, `v1-api#1` et `v1-network#3` (cette dernière PR dépend de la branche DCUtR de `v1-network#2`).
 
 Le workflow `governance` peut être lancé avec l'entrée `deploy_dev=true` après publication des pointeurs de composants. Le déploiement dépend des qualifications fonctionnelle et multinode ; il cible uniquement API et web dans l'environnement development. Il conserve les installateurs sur le serveur sans les rapatrier, conserve les dépôts, sauvegarde API/web, puis vérifie HTTPS privé, l'accès VPN sans jeton et le flush SSE à travers Caddy. Une erreur déclenche la restauration. Les binaires des autres nodes se mettent à jour séparément.
+
+## Fluidité de la vue directe
+
+La vue directe demande et conserve les 200 derniers rapports ; l’inventaire conserve les autres nodes, y compris silencieux. Le plafonnement est signalé, sans supprimer les rapports du collecteur. Les sélections de période et les recherches de tâches gardent la fenêtre historique jusqu’à 2000 rapports, avec avertissement de troncature. Le stream reprend depuis le même curseur, indépendamment de la taille initiale.
+
+Les rapports sont immuables côté interface (réactivité superficielle), les détails JSON ne sont générés qu’à l’ouverture et les trajectoires ne sont calculées qu’après sélection d’une tâche. Les événements déjà reçus ne sont pas retraités à chaque simple avancée de l’horloge directe.
+
+Mesure locale Playwright sur le même échantillon réel de 360 rapports / 11 nodes : affichage 1125 → 360 ms, travail navigateur sur dix secondes 1,39 → 0,28 s, tas JS 33,9 → 9,7 Mo ; JSON initial 7,55 → 4,28 Mo. Mesure ponctuelle locale, sans prétendre représenter la latence VPN ; les captures et mesures sont conservées dans `outputs/qualification/governance-*-local.json` du checkout de qualification.
