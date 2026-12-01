@@ -53,6 +53,9 @@ systemctl enable --now "wg-quick@$WG_IF.service"
 ip -4 addr show dev "$WG_IF" | grep -Eq "inet[[:space:]]+${WG_ADDR}/" \
   || { echo "L'interface $WG_IF n'a pas $WG_ADDR." >&2; exit 1; }
 
+# DNS privé : aucune modification du DNS public ou des postes clients.
+WG_IF="$WG_IF" WG_ADDR="$WG_ADDR" DEV_DOMAIN="$DEV_DOMAIN" bash "$(dirname -- "${BASH_SOURCE[0]}")/install-dns.sh"
+
 # 2. Pare-feu : WireGuard en UDP public ; le site dev seulement depuis l'interface VPN.
 if ufw status 2>/dev/null | grep -q '^Status: active'; then
   ufw allow "$WG_PORT/udp" comment 'silicium dev wireguard' >/dev/null
