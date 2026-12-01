@@ -150,6 +150,7 @@ class LabManager:
         self.podman = podman or Podman()
         self.rpc_resolver = rpc_resolver or self._resolve_rpc
         self.sleep = sleep
+        self._rpc_cached = None
         self._repair_pending = False
 
     @staticmethod
@@ -241,6 +242,31 @@ class LabManager:
         helpers = [name for index in indices for name in
                    (f"sil-nat-space-{index}", f"sil-nat-router-{index}")]
         self._stop_many_if_running(helpers, signal_name="SIGKILL", timeout=0)
+
+    def _rpc_address(self) -> str:
+        now = time.monotonic()
+        if self._rpc_cached is None or now - self._rpc_cached[1] >= 60:
+            self._rpc_cached = (self.rpc_resolver(), now)
+        return self._rpc_cached[0]
+
+    def _repair_hosts(self, name: str) -> None:
+        # Podman regenerates /etc/hosts on restart; network-sharing workers use
+        # the namespace holder's file. Keep unrelated aliases untouched.
+        original = self.podman.exec(name, "cat", "/etc/hosts")
+        targets = {RPC_HOST, "dev.siliciumlabs.org"}
+        kept = []
+        for line in original.splitlines():
+            body, marker, comment = line.partition("#")
+            fields = body.split()
+            if len(fields) > 1 and targets.intersection(fields[1:]):
+                aliases = [alias for alias in fields[1:] if alias not in targets]
+                if aliases:
+                    kept.append(fields[0] + " " + " ".join(aliases) + (" #" + comment if marker else ""))
+            else:
+                kept.append(line)
+        updated = "\n".join(kept).rstrip() + f"\n{self._rpc_address()} {RPC_HOST}\n10.77.0.1 dev.siliciumlabs.org\n"
+        if updated != original + ("" if original.endswith("\n") else "\n"):
+            self.podman.exec(name, "sh", "-c", "exec cat > /etc/hosts", input_text=updated)
 
     def _relay_config(self) -> str:
         return (
@@ -364,6 +390,7 @@ class LabManager:
             )
             self.podman.create_container(*space_args)
             space_started = True
+        self._repair_hosts(space)
         node_now = self._container(node)
         if node_now and node_now.running and space_started:
             self.podman.stop(node)
@@ -399,6 +426,7 @@ class LabManager:
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         if count:
             relay_started = self._ensure_relay()
+            self._repair_hosts("sil-nat-relay")
             if relay_started:
                 self._relay_peer()
             for index in range(1, count + 1):
@@ -433,6 +461,10 @@ class LabManager:
                     problems.append(f"stopped:{name}")
             for index in range(1, count + 1):
                 try:
+                    hosts = self.podman.exec(f"sil-nat-space-{index}", "cat", "/etc/hosts")
+                    aliases = {alias for line in hosts.splitlines() for alias in line.partition("#")[0].split()[1:]}
+                    if not {RPC_HOST, "dev.siliciumlabs.org"}.issubset(aliases):
+                        problems.append(f"rpc-resolution:{index}")
                     route = self.podman.namespace_tool(f"sil-nat-space-{index}", "ip", "route", "show", "default")
                     if f"via 10.210.{index}.254" not in route:
                         problems.append(f"route:{index}")

@@ -6,7 +6,7 @@ Le collecteur conserve les rapports signés et transmet leurs nouvelles arrivée
 
 ## Lecture du trafic
 
-Les flèches bleues et les animations représentent des événements instrumentés, pas une capture de paquets IP. Les compteurs sur 60 secondes utilisent les tailles et horodatages déclarés. Une taille manquante reste inconnue ; un zéro mesuré reste un zéro. Les échecs de transfert sont distingués. Le débit affiché est partiel : il ne couvre pas tous les octets de l'interface ni tous les protocoles.
+Les animations et les tracés affichés à la sélection représentent des événements instrumentés, pas une capture de paquets IP. Les compteurs sur 60 secondes utilisent les tailles et horodatages déclarés. Une taille manquante reste inconnue ; un zéro mesuré reste un zéro. Les échecs de transfert sont distingués. Le débit affiché est partiel : il ne couvre pas tous les octets de l'interface ni tous les protocoles.
 
 La cadence effective dépend de la publication des rapports par les nodes, puis d'une lecture incrémentale du collecteur au plus une fois par seconde. L'interface indique les interruptions et tente une reprise ; un ancien collecteur sans SSE conserve une actualisation périodique.
 
@@ -20,7 +20,7 @@ Les anciens rapports ne contiennent pas le pair intermédiaire perdu par l'ancie
 
 ## Qualification effectuée
 
-- Web : 349 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
+- Web : 352 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
 - API : suite Go complète avec détecteur de courses et go vet ; reprise, rétention, limites de curseur, refus d'accès et stream HTTP/2 maintenu après une période inactive.
 - Réseau : 55 tests sil-net et 116 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
 - Parcours réel local : trois nodes libp2p, chaîne simulée FakeChain sans paiement Solana ; une tâche avec publication, claim, calcul, submit, vérification et finalisation. Une qualification supplémentaire vérifie les téléchargements attribués à leur tâche, fragment et tentative. Le navigateur reconstitue 64 étapes et 21 sauts, sans référence manquante pour cet échantillon.
@@ -46,7 +46,7 @@ Contrôle du site dev après déploiement (workflow 46711577887) : stream connec
 
 ## Gestion du laboratoire
 
-Le service utilisateur et les commandes `sil-nat-lab start|stop|status|scale N` sont dans [infra/podman](../infra/podman/README.md). Le nombre désiré (0–16) est durable ; les identités/données et NAT indépendants restent conservés lors d'une réduction. Sept tests simulés et les cycles réels 8 → 9 → 8 / arrêt-redémarrage valident la gestion. Les règles sont vérifiées par nft avant application et réparées après une interruption partielle. Le tunnel collecteur est désormais une unité persistante associée, configurée localement sans clé embarquée.
+Le service utilisateur et les commandes `sil-nat-lab start|stop|status|scale N` sont dans [infra/podman](../infra/podman/README.md). Le nombre désiré (0–16) est durable ; les identités/données et NAT indépendants restent conservés lors d'une réduction. Huit tests simulés et les cycles réels 8 → 9 → 8 / arrêt-redémarrage valident la gestion. Les règles sont vérifiées par nft avant application et réparées après une interruption partielle. Le tunnel collecteur est désormais une unité persistante associée, configurée localement sans clé embarquée.
 
 Après le redémarrage du laptop, le VPN `sildev3` est absent. Le tunnel attend son retour ; certaines files de télémétrie ont saturé et déclarent des pertes. Les traces ne sont pas effacées et l'état sain des conteneurs ne doit pas être interprété comme une collecte complète. La réactivation du VPN requiert les droits administrateur locaux ; aucun accès root au VPS n'est requis.
 
@@ -55,3 +55,11 @@ Après le redémarrage du laptop, le VPN `sildev3` est absent. Le tunnel attend 
 La connexion privée et le tunnel sont rétablis. Le contrôle direct Playwright confirme HTTPS sur 10.77.0.1, stream SSE, réception sans polling complet, absence de jeton supplémentaire et d'erreurs JavaScript. Le laboratoire, passé à 16 nodes pendant l'intervention, conserve ce nombre. Le relevé final vérifie les 16 identités via leurs API locales : rapports âgés de 0,5 à 11,4 s, relais à 0,9 s. Les files ont repris leur vidange ; les pertes de l'interruption restent déclarées.
 
 Les signaux des commandes de réveil/redimensionnement étaient diffusés aux enfants du service. Ils ciblent désormais explicitement le seul processus principal du gestionnaire (`--kill-whom=main`). Un test de non-régression couvre les commandes start/scale ; le test réel conserve les PID des 16 nodes, du relais et de leurs moniteurs conmon lors d'un réveil. Traces : `outputs/qualification/vpn-resume/` dans le checkout de qualification.
+
+## Lisibilité du réseau et correction des erreurs RPC
+
+La vue générale n'affiche plus le maillage ni les flèches permanentes : seuls huit échanges ponctuels au maximum sont animés, regroupés par liaison pour éviter les rafales superposées. La sélection d'un node montre jusqu'à douze liaisons contextuelles ; une tâche montre ses chemins regroupés par paire dirigée (32 maximum). Les identifiants denses apparaissent au survol, au clavier ou à la sélection. Les détails défilent dans un panneau borné et la chronologie distingue activité/incidents, réseau, appels blockchain et tous les événements. Les erreurs restent visibles dans la vue activité ; les événements bruts et exports sont conservés.
+
+La cause mesurée des erreurs répétées était la résolution RPC absente dans les espaces LAN sans DNS : leurs fichiers hosts régénérés ne contenaient plus les noms nécessaires. Le gestionnaire répare ces entrées partagées au démarrage et lors des réconciliations, actualise la résolution via le laptop et vérifie leur présence dans status. La vérification getSlot depuis le réseau d'un node répond HTTP 200. Avant correction : 1278 erreurs observées dans l'échantillon initial. Après correction : fenêtre complète non tronquée de 242 rapports sur cinq minutes, 1095 RPC réussis, aucun RPC ni tâche échoué dans ce relevé. Les erreurs historiques restent conservées ; les couleurs n'ont pas été artificiellement modifiées.
+
+Qualification locale : 352 tests web, build/TypeScript, 12 Playwright, huit tests du gestionnaire et aperçu avec les 19 reporters réels retenus. Le laboratoire reste au nombre demandé par l'opérateur (six workers pendant ce relevé). Traces : `outputs/qualification/governance-readable-*`, `readable-real-*`, `rpc-recovery-*` du checkout de qualification.

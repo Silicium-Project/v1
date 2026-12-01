@@ -19,6 +19,7 @@ class MockPodman:
         self.router_rules = {}
         self.space_rules = {}
         self.calls = []
+        self.hosts = {}
 
     def container(self, name):
         item = self.containers.get(name)
@@ -54,6 +55,11 @@ class MockPodman:
 
     def exec(self, name, *args, input_text=None):
         self.calls.append(("exec", name, args, input_text))
+        if args == ("cat", "/etc/hosts"):
+            return self.hosts.get(name, "127.0.0.1 localhost\n")
+        if args == ("sh", "-c", "exec cat > /etc/hosts"):
+            self.hosts[name] = input_text
+
         if args[:4] == ("nft", "list", "table", "ip"):
             return self.router_rules.get(name, "")
         if args[:4] == ("nft", "list", "table", "inet"):
@@ -132,6 +138,26 @@ class NatLabManagerTests(unittest.TestCase):
                 self.assertEqual(main(args), 0)
                 self.assertIn("--kill-whom=main", systemctl.call_args.args)
                 self.assertEqual(systemctl.call_args.args[0], "kill")
+
+    def test_rpc_resolution_survives_regenerated_hosts_and_preserves_other_aliases(self):
+        self.podman.hosts["space"] = "127.0.0.1 localhost\n192.0.2.1 api.devnet.solana.com custom\n"
+        self.manager._repair_hosts("space")
+        hosts = self.podman.hosts["space"]
+        self.assertIn("203.0.113.53 api.devnet.solana.com", hosts)
+        self.assertIn("10.77.0.1 dev.siliciumlabs.org", hosts)
+        self.assertIn("192.0.2.1 custom", hosts)
+        self.assertIn("127.0.0.1 localhost", hosts)
+        calls = len(self.podman.calls)
+        self.manager._repair_hosts("space")
+        self.assertEqual(len(self.podman.calls), calls + 1)
+        self.podman.hosts["space"] = "127.0.0.1 localhost\n"
+        self.manager._repair_hosts("space")
+        self.assertIn("203.0.113.53 api.devnet.solana.com", self.podman.hosts["space"])
+        self.manager.set_desired_count(1)
+        self.manager.reconcile()
+        self.podman.hosts["sil-nat-space-1"] = "127.0.0.1 localhost\n"
+        self.assertIn("rpc-resolution:1", self.manager.health("active")["problems"])
+
 
     def test_scale_up_adds_distinct_nat_and_scale_down_retains_identity(self):
         self.manager.set_desired_count(8)
