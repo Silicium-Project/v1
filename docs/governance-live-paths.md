@@ -46,6 +46,12 @@ Contrôle du site dev après déploiement (workflow 46711577887) : stream connec
 
 ## Gestion du laboratoire
 
-Le service utilisateur et les commandes `sil-nat-lab start|stop|status|scale N` sont dans [infra/podman](../infra/podman/README.md). Le nombre désiré (0–16) est durable ; les identités/données et NAT indépendants restent conservés lors d'une réduction. Six tests simulés et les cycles réels 8 → 9 → 8 / arrêt-redémarrage valident la gestion. Les règles sont vérifiées par nft avant application et réparées après une interruption partielle. Le tunnel collecteur est désormais une unité persistante associée, configurée localement sans clé embarquée.
+Le service utilisateur et les commandes `sil-nat-lab start|stop|status|scale N` sont dans [infra/podman](../infra/podman/README.md). Le nombre désiré (0–16) est durable ; les identités/données et NAT indépendants restent conservés lors d'une réduction. Sept tests simulés et les cycles réels 8 → 9 → 8 / arrêt-redémarrage valident la gestion. Les règles sont vérifiées par nft avant application et réparées après une interruption partielle. Le tunnel collecteur est désormais une unité persistante associée, configurée localement sans clé embarquée.
 
 Après le redémarrage du laptop, le VPN `sildev3` est absent. Le tunnel attend son retour ; certaines files de télémétrie ont saturé et déclarent des pertes. Les traces ne sont pas effacées et l'état sain des conteneurs ne doit pas être interprété comme une collecte complète. La réactivation du VPN requiert les droits administrateur locaux ; aucun accès root au VPS n'est requis.
+
+### Reprise après remise du VPN
+
+La connexion privée et le tunnel sont rétablis. Le contrôle direct Playwright confirme HTTPS sur 10.77.0.1, stream SSE, réception sans polling complet, absence de jeton supplémentaire et d'erreurs JavaScript. Le laboratoire, passé à 16 nodes pendant l'intervention, conserve ce nombre. Le relevé final vérifie les 16 identités via leurs API locales : rapports âgés de 0,5 à 11,4 s, relais à 0,9 s. Les files ont repris leur vidange ; les pertes de l'interruption restent déclarées.
+
+Les signaux des commandes de réveil/redimensionnement étaient diffusés aux enfants du service. Ils ciblent désormais explicitement le seul processus principal du gestionnaire (`--kill-whom=main`). Un test de non-régression couvre les commandes start/scale ; le test réel conserve les PID des 16 nodes, du relais et de leurs moniteurs conmon lors d'un réveil. Traces : `outputs/qualification/vpn-resume/` dans le checkout de qualification.

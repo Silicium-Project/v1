@@ -7,7 +7,7 @@ from unittest.mock import patch
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from nat_lab_manager import Container, LabError, LabManager, Network, Podman
+from nat_lab_manager import Container, LabError, LabManager, Network, Podman, main
 
 
 class MockPodman:
@@ -122,6 +122,16 @@ class NatLabManagerTests(unittest.TestCase):
         self.manager.reconcile()
         self.assertEqual(self.podman.network_routes["sil-nat-space-1"], "10.210.1.254")
         self.assertIn("policy drop", self.podman.space_rules["sil-nat-space-1"])
+
+    def test_lifecycle_signals_target_only_the_manager_not_its_containers(self):
+        with patch("nat_lab_manager.LabManager", return_value=self.manager), \
+             patch("nat_lab_manager._service_active", return_value=True), \
+             patch("nat_lab_manager._wait_for_health", return_value={"desired": 3}), \
+             patch("nat_lab_manager._systemctl") as systemctl:
+            for args in (["start"], ["scale", "3"]):
+                self.assertEqual(main(args), 0)
+                self.assertIn("--kill-whom=main", systemctl.call_args.args)
+                self.assertEqual(systemctl.call_args.args[0], "kill")
 
     def test_scale_up_adds_distinct_nat_and_scale_down_retains_identity(self):
         self.manager.set_desired_count(8)

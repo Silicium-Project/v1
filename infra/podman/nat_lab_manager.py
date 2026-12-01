@@ -530,7 +530,7 @@ def main(argv: list[str] | None = None) -> int:
             print("installed and started silicium-nat-lab.service")
         elif action == "start":
             if _service_active():
-                _systemctl("kill", "--signal=SIGUSR2", UNIT_NAME)
+                _systemctl("kill", "--kill-whom=main", "--signal=SIGUSR2", UNIT_NAME)
             else:
                 _systemctl("start", UNIT_NAME)
             report = _wait_for_health(manager)
@@ -551,7 +551,7 @@ def main(argv: list[str] | None = None) -> int:
             manager._validate_count(count)
             manager.set_desired_count(count)
             if _service_active():
-                _systemctl("kill", "--signal=SIGUSR1", UNIT_NAME)
+                _systemctl("kill", "--kill-whom=main", "--signal=SIGUSR1", UNIT_NAME)
                 report = _wait_for_health(manager)
                 print(f"lab healthy: {report['desired']} node(s)")
             else:
