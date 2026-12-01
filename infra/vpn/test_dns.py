@@ -35,6 +35,7 @@ class Upstream(socketserver.BaseRequestHandler):
 
 @unittest.skipUnless(shutil.which('dnsmasq'), 'dnsmasq required')
 class ResolverTests(unittest.TestCase):
+    private_only = False
     @classmethod
     def setUpClass(cls):
         cls.upstream = socketserver.UDPServer(('127.0.0.1', 0), Upstream)
@@ -46,8 +47,8 @@ class ResolverTests(unittest.TestCase):
         with socket.socket() as reserve:
             reserve.bind(('127.0.0.1', 0))
             cls.port = reserve.getsockname()[1]
-        cfg = config.render(listen='127.0.0.1', port=cls.port,
-                            upstream=f'127.0.0.1#{cls.upstream.server_address[1]}')
+        cfg = config.render(listen='127.0.0.1', port=cls.port, private_only=cls.private_only,
+                            upstream=None if cls.private_only else f'127.0.0.1#{cls.upstream.server_address[1]}')
         path = root / 'dns.conf'
         path.write_text(cfg)
         cls.log = (root / 'dns.log').open('w+')
@@ -108,6 +109,19 @@ class ResolverTests(unittest.TestCase):
         result = self.query('other.example')
         self.assertEqual(socket.inet_ntoa(result[-4:]), '192.0.2.7')
         self.assertGreater(self.upstream.calls, 0)
+
+
+class PrivateOnlyTests(ResolverTests):
+    private_only = True
+
+    def test_other_domains_are_forwarded(self):
+        # The unprivileged shared service serves only its private zone.
+        before = self.upstream.calls
+        for tcp in (False, True):
+            result = self.query('other.example', tcp=tcp)
+            self.assertEqual(struct.unpack('!H', result[2:4])[0] & 15, 5)
+            self.assertEqual(struct.unpack('!H', result[6:8])[0], 0)
+        self.assertEqual(self.upstream.calls, before)
 
 
 class ConfigurationTests(unittest.TestCase):

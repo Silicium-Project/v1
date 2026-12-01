@@ -6,6 +6,33 @@ on:
     branches: [dev]
     paths: ['infra/vpn/**', '.github/workflows/vpn-dns.yml']
 jobs:
+  relay-platforms:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Test native relay
+        working-directory: infra/vpn/windows
+        run: go test -race ./...
+      - name: Parse PowerShell installers
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem infra/vpn/windows/*.ps1 | ForEach-Object {
+            $tokens = $null
+            $parseErrors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors)
+            if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
+          }
+      - name: Parse macOS installers
+        if: runner.os == 'macOS'
+        run: bash -n infra/vpn/macos/*.sh
   private-dns:
     runs-on: ubuntu-latest
     steps:
@@ -13,6 +40,21 @@ jobs:
       - name: Install DNS test server
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends dnsmasq-base
       - name: Validate shell scripts
-        run: bash -n infra/vpn/install-dns.sh infra/vpn/install-server.sh infra/vpn/manage-peer.sh
+        run: bash -n infra/vpn/*.sh infra/vpn/linux/*.sh infra/vpn/macos/*.sh
       - name: Exercise private DNS
-        run: python3 -m unittest discover -s infra/vpn -p 'test_dns.py' -v
+        run: python3 -m unittest discover -s infra/vpn -p 'test_*.py' -v
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Test UDP and TCP relay
+        working-directory: infra/vpn/windows
+        run: go test -race ./...
+      - name: Build six client bundles
+        run: bash infra/vpn/build-client-bundles.sh "$RUNNER_TEMP/vpn-clients"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: silicium-dev-vpn-clients
+          path: |
+            ${{ runner.temp }}/vpn-clients/*.tar.gz
+            ${{ runner.temp }}/vpn-clients/SHA256SUMS

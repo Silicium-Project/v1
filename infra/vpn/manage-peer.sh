@@ -13,6 +13,8 @@ WG_CONF="/etc/wireguard/$WG_IF.conf"
 WG_HOST_PREFIX=10.77.0
 WG_PORT=51820
 DEV_PUBLIC_HOST=vps-910c1dbc.vps.ovh.net
+DEV_DNS_MODE="${DEV_DNS_MODE:-standard}"
+[[ "$DEV_DNS_MODE" == standard || "$DEV_DNS_MODE" == user ]] || { echo 'DEV_DNS_MODE must be standard or user.' >&2; exit 2; }
 
 usage() {
   echo "Usage : manage-peer.sh add <nom> <clé publique> | revoke <nom> | list" >&2
@@ -57,7 +59,11 @@ case "$action" in
     echo "[Interface]"
     echo "PrivateKey = <clé privée du client>"
     echo "Address = $ip_addr/32"
-    echo "DNS = $WG_HOST_PREFIX.1"
+    if [[ "$DEV_DNS_MODE" == standard ]]; then
+      echo "DNS = $WG_HOST_PREFIX.1"
+    else
+      echo '# DNS configured by the Silicium VPN client bundle (private TCP resolver).'
+    fi
     echo ""
     echo "[Peer]"
     echo "PublicKey = $server_key"
