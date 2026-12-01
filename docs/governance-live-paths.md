@@ -1,0 +1,35 @@
+# Graphe, flux observés et trajectoires de tâches
+
+La page `/gouvernance` utilise les connexions déclarées pour placer les nodes par attraction/répulsion. Les positions restent identiques tant que la topologie ne change pas. Les distances ne représentent ni une position géographique, ni un RTT. Les grands réseaux sont regroupés ; les flux internes sont comptés et les liens entre groupes projetés.
+
+Le collecteur conserve les rapports signés et transmet leurs nouvelles arrivées sur `/v1/governance/stream`. Le curseur initial précède la lecture de la fenêtre pour permettre la reprise sans trou, avec déduplication côté navigateur. Les lectures sont bornées et indexées ; une lacune de rétention entraîne un rechargement explicite. Une table de compteur conserve des curseurs monotones sans changer les huit colonnes du journal existant, ce qui permet de revenir à l'ancien binaire API.
+
+## Lecture du trafic
+
+Les flèches bleues et les animations représentent des événements instrumentés, pas une capture de paquets IP. Les compteurs sur 60 secondes utilisent les tailles et horodatages déclarés. Une taille manquante reste inconnue ; un zéro mesuré reste un zéro. Les échecs de transfert sont distingués. Le débit affiché est partiel : il ne couvre pas tous les octets de l'interface ni tous les protocoles.
+
+La cadence effective dépend de la publication des rapports par les nodes, puis d'une lecture incrémentale du collecteur au plus une fois par seconde. L'interface indique les interruptions et tente une reprise ; un ancien collecteur sans SSE conserve une actualisation périodique.
+
+## Reconstituer une tâche
+
+Saisir l'identifiant exact et choisir « Reconstruire la trajectoire ». La recherche charge les rapports retenus sur 30 jours sans remplacer la vue réseau courante. Les filtres fragment/tentative distinguent les branches, y compris les tentatives échouées. Choisir une étape met le graphe en pause à sa date de réception/observation ; l'export conserve les événements et les références de preuve signée.
+
+`actor` désigne l'auteur de l'action et `observer` le node qui la rapporte. `gossip_received.detail.peer` désigne le pair qui a réellement transmis l'enveloppe au node récepteur ; `origin_peer` reste le publieur gossip. L'auteur métier ne remplace jamais le pair intermédiaire. Les références `parent`, `claim_event`, `submit_event` et `verifier_events` sont conservées. Les horloges de machines différentes ne sont pas interprétées comme une preuve d'ordre causal ou de latence.
+
+Les anciens rapports ne contiennent pas le pair intermédiaire perdu par l'ancienne instrumentation. Aucun chemin rétrospectif n'est inventé. Pertes, fenêtre tronquée et références absentes sont affichées. Le graphe borne le nombre de flux tracés, tandis que chronologie et export conservent les autres observations chargées.
+
+## Qualification effectuée
+
+- Web : 346 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
+- API : suite Go complète avec détecteur de courses et go vet ; reprise, rétention, limites de curseur, refus d'accès et stream HTTP/2 maintenu après une période inactive.
+- Réseau : 55 tests sil-net et 116 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
+- Parcours réel local : trois nodes libp2p, chaîne simulée FakeChain sans paiement Solana ; une tâche avec publication, claim, calcul, submit, vérification et finalisation. Le navigateur reconstitue 61 étapes et 18 sauts, sans référence manquante pour cet échantillon.
+- Laboratoire : huit nodes et leur relais mis à jour avec l'image propre `localhost/silicium-node:dev-flow1`, conservant les volumes et NAT distincts. Cela ne met pas à jour automatiquement les autres installations.
+
+Les traces et captures sont dans le checkout de qualification `v1-governance-followup/outputs/qualification/flow-*`. Les fixtures synthétiques sont limitées à localhost ; elles ne sont pas injectées dans le collecteur dev.
+
+## Livraison dev
+
+Les composants sont proposés dans `v1-web#2`, `v1-api#1` et `v1-network#3` (cette dernière PR dépend de la branche DCUtR de `v1-network#2`).
+
+Le workflow `governance` peut être lancé avec l'entrée `deploy_dev=true` après publication des pointeurs de composants. Le déploiement dépend des qualifications fonctionnelle et multinode ; il cible uniquement API et web dans l'environnement development. Il conserve les installateurs et les dépôts, sauvegarde API/web, puis vérifie HTTPS privé, l'accès VPN sans jeton et le flush SSE à travers Caddy. Une erreur déclenche la restauration. Les binaires des autres nodes se mettent à jour séparément.
