@@ -57,6 +57,7 @@ case "$action" in
     echo "[Interface]"
     echo "PrivateKey = <clé privée du client>"
     echo "Address = $ip_addr/32"
+    echo "DNS = $WG_HOST_PREFIX.1"
     echo ""
     echo "[Peer]"
     echo "PublicKey = $server_key"
