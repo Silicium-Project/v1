@@ -20,6 +20,9 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Preserve installers through deployment and failure
+        run: |
+          docker run --rm --network=none -v "$PWD/infra/vps/deploy-governance-web.sh:/wrapper.sh:ro" -v "$PWD/tools/test-governance-web.sh:/test.sh:ro" ubuntu:24.04 bash /test.sh
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod
@@ -147,11 +150,12 @@ jobs:
     runs-on: ubuntu-24.04
     environment: development
     concurrency:
-      group: governance-deploy-dev
+      group: release-refs/heads/dev
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
       - uses: actions/setup-go@v5
@@ -181,12 +185,15 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh_options=(-i "$HOME/.ssh/governance_deploy" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
           remote() { ssh "${ssh_options[@]}" "$DEPLOY_HOST" "$@"; }
-          helper='sudo /usr/local/sbin/silicium-deploy dev'
+          git fetch origin refs/heads/dev:refs/remotes/origin/dev
+          git merge-base --is-ancestor origin/dev HEAD
+          helper='sudo -n /usr/local/sbin/silicium-deploy dev'
+          remote 'mkdir -p "$HOME/.cache/silicium"; umask 077; cat > "$HOME/.cache/silicium/governance-web.new"; mv "$HOME/.cache/silicium/governance-web.new" "$HOME/.cache/silicium/governance-web.sh"' < infra/vps/deploy-governance-web.sh
+          web_command='bash "$HOME/.cache/silicium/governance-web.sh"'
           test "$(remote id -un)" = silicium-deploy-dev
           remote 'cat /opt/silicium-dev/bin/silicium-api' > dist/governance/previous-api
-          remote 'tar -C /opt/silicium-dev/web -cf - index.html assets downloads' > dist/governance/previous-web.tar
-          tar -xf dist/governance/previous-web.tar -C apps/web/dist downloads
-          tar -C apps/web/dist -cf "$GITHUB_WORKSPACE/dist/governance/new-web.tar" index.html assets downloads
+          remote 'tar -C /opt/silicium-dev/web -cf - index.html assets' > dist/governance/previous-web.tar
+          tar -C apps/web/dist -cf "$GITHUB_WORKSPACE/dist/governance/new-web.tar" index.html assets
           changed=no
           rollback() {
             status=$?
@@ -194,7 +201,7 @@ jobs:
             if [[ "$status" -ne 0 && "$changed" == yes ]]; then
               echo 'Deployment failed; restoring previous API and web.'
               remote "$helper bin silicium-api" < dist/governance/previous-api || true
-              remote "$helper web" < dist/governance/previous-web.tar || true
+              remote "$web_command" < dist/governance/previous-web.tar || true
               remote "$helper restart" || true
             fi
             exit "$status"
@@ -202,7 +209,7 @@ jobs:
           trap rollback EXIT
           changed=yes
           remote "$helper bin silicium-api" < dist/governance/silicium-api
-          remote "$helper web" < dist/governance/new-web.tar
+          remote "$web_command" < dist/governance/new-web.tar
           remote "$helper restart"
           remote 'bash -se' <<'PROBE'
           set -euo pipefail
