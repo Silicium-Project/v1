@@ -20,7 +20,7 @@ Les anciens rapports ne contiennent pas le pair intermédiaire perdu par l'ancie
 
 ## Qualification effectuée
 
-- Web : 352 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
+- Web : 353 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
 - API : suite Go complète avec détecteur de courses et go vet ; reprise, rétention, limites de curseur, refus d'accès et stream HTTP/2 maintenu après une période inactive.
 - Réseau : 55 tests sil-net et 117 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
 - Parcours réel local : trois nodes libp2p, chaîne simulée FakeChain sans paiement Solana ; une tâche avec publication, claim, calcul, submit, vérification et finalisation. Une qualification supplémentaire vérifie les téléchargements attribués à leur tâche, fragment et tentative. Le navigateur reconstitue 64 étapes et 21 sauts, sans référence manquante pour cet échantillon.
@@ -62,6 +62,8 @@ La vue générale n'affiche plus le maillage ni les flèches permanentes : seuls
 
 La cause mesurée des erreurs répétées était la résolution RPC absente dans les espaces LAN sans DNS : leurs fichiers hosts régénérés ne contenaient plus les noms nécessaires. Le gestionnaire répare ces entrées partagées au démarrage et lors des réconciliations, actualise la résolution via le laptop et vérifie leur présence dans status. La vérification getSlot depuis le réseau d'un node répond HTTP 200. Avant correction : 1278 erreurs observées dans l'échantillon initial. Après correction : fenêtre complète non tronquée de 242 rapports sur cinq minutes, 1095 RPC réussis, aucun RPC ni tâche échoué dans ce relevé. Les erreurs historiques restent conservées ; les couleurs n'ont pas été artificiellement modifiées.
 
-Qualification locale : 352 tests web, build/TypeScript, 12 Playwright, huit tests du gestionnaire et aperçu avec les 19 reporters réels retenus. Le laboratoire reste au nombre demandé par l'opérateur (six workers pendant ce relevé). Traces : `outputs/qualification/governance-readable-*`, `readable-real-*`, `rpc-recovery-*` du checkout de qualification.
+Qualification locale : 353 tests web, build/TypeScript, 12 Playwright, huit tests du gestionnaire et aperçu avec les 19 reporters réels retenus. Le laboratoire reste au nombre demandé par l'opérateur (six workers pendant ce relevé). Traces : `outputs/qualification/governance-readable-*`, `readable-real-*`, `rpc-recovery-*` du checkout de qualification.
 
 Le test de provenance réseau lisait aussi les fichiers temporaires `event-*.tmp` pendant leur renommage atomique, ce qui provoquait une course dans la qualification CI. Le lecteur de test ne prend maintenant que les événements `.json` terminés, avec un cas de non-régression. Les assertions métier restent inchangées ; les deux tests avec collecteur réel passent localement. Le code de production du node et l'image installée ne sont pas modifiés par cette correction du test.
+
+Les animations d'arrivée utilisent les identités résolues dans l'ensemble de la fenêtre, même si l'émetteur n'apparaît pas dans le seul lot SSE entrant. Seuls les événements du lot nouvellement reçu sont animés ; les doublons ne le sont pas. Un test unitaire couvre ce cas et Playwright vérifie explicitement l'apparition de points animés.
