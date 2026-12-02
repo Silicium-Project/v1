@@ -110,12 +110,18 @@ case "$action" in
     ;;
   probe)
     [[ "$arg" =~ ^/[A-Za-z0-9._/-]*$ ]] || { echo "chemin refusé : $arg" >&2; exit 2; }
+    resolve_args=()
+    if [[ "$env_name" == "dev" ]]; then
+      resolve_args=(--resolve "dev.siliciumlabs.org:443:10.77.0.1")
+    fi
     if [[ -n "$le_cert" && -s "$le_cert" ]]; then
-      curl -fsS --max-time 20 "$base$arg" > /dev/null
+      curl -fsS --max-time 20 "${resolve_args[@]}" "$base$arg" > /dev/null
+    elif curl -fsS --max-time 20 "${resolve_args[@]}" "$base$arg" > /dev/null 2>/dev/null; then
+      :
     elif [[ -n "$ca" && -s "$ca" ]]; then
-      curl -fsS --max-time 20 --cacert "$ca" "$base$arg" > /dev/null
+      curl -fsS --max-time 20 "${resolve_args[@]}" --cacert "$ca" "$base$arg" > /dev/null
     else
-      curl -fsS --max-time 20 "$base$arg" > /dev/null
+      curl -fsS --max-time 20 "${resolve_args[@]}" "$base$arg" > /dev/null
     fi
     echo "ok $base$arg"
     ;;

@@ -4,10 +4,14 @@
 # du VPN WireGuard (10.77.0.0/24) et du serveur local. TLS utilise le certificat Let's Encrypt
 # issu par certbot DNS-01 (/etc/letsencrypt/live/$DEV_DOMAIN), ou tls internal tant qu'il est absent.
 #
-# Usage, sur le VPS, en root :  sudo SIL_DOMAIN=<domaine de prod> bash install-server.sh
+# Usage: sudo SIL_DOMAIN=<prod domain> bash install-server.sh [--caddy-only]
+# --caddy-only migrates an existing server without changing WireGuard or firewall rules.
 # Idempotent. Sauvegarde le Caddyfile avant toute modification et ne le remplace que si Caddy le valide.
 set -euo pipefail
 
+mode="${1:-}"
+[[ -z "$mode" || "$mode" == --caddy-only ]] || { echo "usage: $0 [--caddy-only]" >&2; exit 2; }
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 WG_IF=wg0
 WG_ADDR=10.77.0.1
 WG_NET=10.77.0.0/24
@@ -27,41 +31,44 @@ MARK="# Managed by Silicium dev VPN"
 [[ "$(id -u)" -eq 0 ]] || { echo "Lancer en root : sudo SIL_DOMAIN=... bash install-server.sh" >&2; exit 1; }
 : "${SIL_DOMAIN:?SIL_DOMAIN absent (domaine de prod, nécessaire pour valider le Caddyfile)}"
 
-if ! command -v wg >/dev/null || ! command -v wg-quick >/dev/null; then
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -q
-  apt-get install -y -q --no-install-recommends wireguard-tools
-fi
+if [[ "$mode" != --caddy-only ]]; then
+  if ! command -v wg >/dev/null || ! command -v wg-quick >/dev/null; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -q
+    apt-get install -y -q --no-install-recommends wireguard-tools
+  fi
 
-# 1. Interface serveur. La clé privée est créée ici et ne sort jamais du serveur.
-install -d -m 0700 /etc/wireguard
-if [[ -e "$WG_CONF" ]] && ! grep -Fqx "$MARK" "$WG_CONF"; then
-  echo "Refus : configuration WireGuard non gérée déjà présente : $WG_CONF" >&2
-  exit 1
-fi
-if [[ ! -s "$WG_CONF" ]]; then
-  umask 077
-  key="$(wg genkey)"
-  printf '%s\n[Interface]\nAddress = %s/24\nListenPort = %s\nPrivateKey = %s\n' \
-    "$MARK" "$WG_ADDR" "$WG_PORT" "$key" > "$WG_CONF"
-  chmod 0600 "$WG_CONF"
-fi
-grep -Eq "^Address[[:space:]]*=[[:space:]]*${WG_ADDR}/" "$WG_CONF" \
-  || { echo "Configuration WireGuard inattendue (adresse) : $WG_CONF" >&2; exit 1; }
-wg-quick strip "$WG_IF" >/dev/null
-systemctl enable --now "wg-quick@$WG_IF.service"
-ip -4 addr show dev "$WG_IF" | grep -Eq "inet[[:space:]]+${WG_ADDR}/" \
-  || { echo "L'interface $WG_IF n'a pas $WG_ADDR." >&2; exit 1; }
+  # 1. Interface serveur. La clé privée est créée ici et ne sort jamais du serveur.
+  install -d -m 0700 /etc/wireguard
+  if [[ -e "$WG_CONF" ]] && ! grep -Fqx "$MARK" "$WG_CONF"; then
+    echo "Refus : configuration WireGuard non gérée déjà présente : $WG_CONF" >&2
+    exit 1
+  fi
+  if [[ ! -s "$WG_CONF" ]]; then
+    umask 077
+    key="$(wg genkey)"
+    printf '%s\n[Interface]\nAddress = %s/24\nListenPort = %s\nPrivateKey = %s\n' \
+      "$MARK" "$WG_ADDR" "$WG_PORT" "$key" > "$WG_CONF"
+    chmod 0600 "$WG_CONF"
+  fi
+  grep -Eq "^Address[[:space:]]*=[[:space:]]*${WG_ADDR}/" "$WG_CONF" \
+    || { echo "Configuration WireGuard inattendue (adresse) : $WG_CONF" >&2; exit 1; }
+  wg-quick strip "$WG_IF" >/dev/null
+  systemctl enable --now "wg-quick@$WG_IF.service"
+  ip -4 addr show dev "$WG_IF" | grep -Eq "inet[[:space:]]+${WG_ADDR}/" \
+    || { echo "L'interface $WG_IF n'a pas $WG_ADDR." >&2; exit 1; }
 
-# 2. Pare-feu : WireGuard en UDP public ; le site dev seulement depuis l'interface VPN.
-if ufw status 2>/dev/null | grep -q '^Status: active'; then
-  ufw allow "$WG_PORT/udp" comment 'silicium dev wireguard' >/dev/null
-  ufw allow in on "$WG_IF" to any port "$DEV_SITE_PORT" proto tcp comment 'silicium dev site via vpn' >/dev/null
-else
-  echo "ufw inactif : aucune règle ajoutée. Vérifier le pare-feu à la main." >&2
-fi
+  # 2. Pare-feu : WireGuard en UDP public ; le site dev seulement depuis l'interface VPN.
+  if ufw status 2>/dev/null | grep -q '^Status: active'; then
+    ufw allow "$WG_PORT/udp" comment 'silicium dev wireguard' >/dev/null
+    ufw allow in on "$WG_IF" to any port "$DEV_SITE_PORT" proto tcp comment 'silicium dev site via vpn' >/dev/null
+  else
+    echo "ufw inactif : aucune règle ajoutée. Vérifier le pare-feu à la main." >&2
+  fi
 
-# 3. Caddy : le bloc dev public est remplacé par le bloc VPN. Le reste (prod) reste tel quel.
+fi # Full VPN installation; --caddy-only leaves interfaces and firewall untouched.
+
+# 3. Migrate the dev hostname; retain the old VPN address for existing clients.
 [[ -f "$CADDYFILE" ]] || { echo "Caddyfile absent : $CADDYFILE" >&2; exit 1; }
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup="$CADDYFILE.bak-vpn-$stamp"
@@ -70,14 +77,6 @@ echo "sauvegarde : $backup"
 
 work="$(mktemp)"
 trap 'rm -f "$work"' EXIT
-# Retire l'ancien bloc public du dev et tout bloc VPN/domaine précédent, puis écrit le bloc dev (VPN uniquement).
-awk -v host="$DEV_PUBLIC_HOST" -v old_vpn="https://$WG_ADDR:8443 {" -v domain="$DEV_DOMAIN" '
-  $0 == host " {" || $0 == old_vpn || $0 == domain " {" || $0 == "https://" domain " {" { skip = 1; next }
-  /^# Site DEV/ { next }
-  skip { if ($0 == "}") skip = 0; next }
-  { print }
-' "$CADDYFILE" > "$work"
-
 tls_line="tls internal"
 if [[ -s "$LE_LIVE_DIR/fullchain.pem" && -s "$LE_LIVE_DIR/privkey.pem" ]]; then
   caddy_owner="root"
@@ -104,28 +103,20 @@ esac
 HOOK
   chmod 0755 "$DEPLOY_HOOK"
   tls_line="tls $CADDY_CERT_DIR/fullchain.pem $CADDY_CERT_DIR/privkey.pem"
+elif awk -v domain="$DEV_DOMAIN" '
+  $0 ~ "^[[:space:]]*(https://)?" domain "(:443)?[[:space:]]*\\{" { in_block=1; next }
+  in_block && /^[[:space:]]*\}/ { exit !has_internal }
+  in_block && /^[[:space:]]*tls[[:space:]]+internal/ { has_internal=1 }
+  END { if (!in_block) exit 1 }
+' "$CADDYFILE"; then
+  tls_line="tls internal"
+elif grep -Eq "^[[:space:]]*(https://)?${DEV_DOMAIN//./\\.}(:443)?[[:space:]]*\\{" "$CADDYFILE"; then
+  # Preserve Caddy automatic ACME TLS if the existing dev block does not use tls internal.
+  tls_line=""
 fi
 
-cat >> "$work" <<CADDY
-
-# Site DEV : $DEV_DOMAIN (-> $WG_ADDR), joignable seulement depuis le VPN WireGuard ($WG_NET).
-$DEV_DOMAIN {
-	@outside {
-		not remote_ip $WG_NET 127.0.0.1 ::1
-	}
-	abort @outside
-	$tls_line
-	encode zstd gzip
-	# Adresse réelle du client pour les limites de débit de l'API (header_up remplace la valeur du client).
-	reverse_proxy 127.0.0.1:$DEV_API_PORT {
-		header_up X-Real-IP {remote_host}
-	}
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		-Server
-	}
-}
-CADDY
+# Keep the legacy IP endpoint while older clients finish updating.
+python3 "$script_dir/render-dev-caddy.py" "$CADDYFILE" --domain "$DEV_DOMAIN" --tls "$tls_line" > "$work"
 
 if ! SIL_DOMAIN="$SIL_DOMAIN" caddy validate --config "$work" --adapter caddyfile >/dev/null 2>&1; then
   echo "Caddyfile proposé invalide : rien n'est changé (voir $work)." >&2
@@ -133,13 +124,25 @@ if ! SIL_DOMAIN="$SIL_DOMAIN" caddy validate --config "$work" --adapter caddyfil
   exit 1
 fi
 install -o root -g root -m 0644 "$work" "$CADDYFILE"
-# Redémarrage (pas rechargement) : libère l'ancien port 8443 si présent. Coupure brève de la prod.
-if ! systemctl restart caddy; then
-  echo "Redémarrage Caddy refusé : restauration de $backup" >&2
+# Reload validates and switches configurations without restarting the shared proxy.
+if ! systemctl reload caddy; then
+  echo "Rechargement Caddy refusé : restauration de $backup" >&2
   cp -p "$backup" "$CADDYFILE"
-  systemctl restart caddy || true
+  systemctl reload caddy || true
   exit 1
 fi
+
+# Verify the actual domain and TLS; a failed probe restores the previous configuration.
+probe=(curl -fsS --retry 3 --retry-all-errors --retry-delay 1 --max-time 15 --resolve "$DEV_DOMAIN:443:$WG_ADDR")
+if [[ "$tls_line" == "tls internal" ]]; then probe+=(--cacert "$CA_ROOT"); fi
+if ! "${probe[@]}" "https://$DEV_DOMAIN/health" >/dev/null; then
+  echo "Dev domain probe failed: restoring $backup" >&2
+  cp -p "$backup" "$CADDYFILE"
+  systemctl reload caddy || true
+  exit 1
+fi
+# Install the matching restricted helper so subsequent CI checks probe the new domain.
+install -o root -g root -m 0755 "$script_dir/../vps/silicium-deploy-helper.sh" /usr/local/sbin/silicium-deploy
 
 # 4. Vérifications et données à transmettre (publiques : clé publique du serveur, état TLS).
 ss -tlnp | grep -qE "(\*|0\.0\.0\.0|\[::\]|$WG_ADDR):$DEV_SITE_PORT" || { echo "Caddy n'écoute pas sur :$DEV_SITE_PORT" >&2; exit 1; }

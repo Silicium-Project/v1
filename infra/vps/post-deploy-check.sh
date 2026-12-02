@@ -38,14 +38,23 @@ done
 # the VPN for dev (the helper probes dev.siliciumlabs.org via 10.77.0.1).
 ssh "${ssh_opts[@]}" "$host" "curl -fsS --max-time 10 http://127.0.0.1:$api_port/health > /dev/null"
 echo "ok api locale"
+dev_probe() {
+  local response
+  response="$(ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe $1")"
+  [[ "$response" == "ok $base$1" ]] || {
+    echo "Dev helper probed the wrong endpoint; update /usr/local/sbin/silicium-deploy on the VPS." >&2
+    return 1
+  }
+  echo "$response"
+}
 if [ "$SIL_ENV" = dev ]; then
-  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /"
+  dev_probe "/"
   echo "ok site dev via VPN $base/"
-  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /download/apt/dists/stable/InRelease"
+  dev_probe "/download/apt/dists/stable/InRelease"
   echo "ok dépôt APT dev via VPN"
-  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /download/silicium-dev.repo"
-  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /download/update/manifest.json.asc"
-  ssh "${ssh_opts[@]}" "$host" "sudo /usr/local/sbin/silicium-deploy dev probe /downloads/app-linux.json"
+  dev_probe "/download/silicium-dev.repo"
+  dev_probe "/download/update/manifest.json.asc"
+  dev_probe "/downloads/app-linux.json"
   echo "ok dépôts et manifestes dev via VPN"
 else
   curl -fsS --max-time 20 -o /dev/null "$base/"
