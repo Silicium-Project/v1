@@ -22,7 +22,7 @@ Les anciens rapports ne contiennent pas le pair intermédiaire perdu par l'ancie
 
 - Web : 353 tests unitaires, vérification TypeScript, build et 12 tests Playwright sur un vrai collecteur local avec SQLite et rapports signés ; succès, échec, filtrage, export, relecture, clavier et accessibilité.
 - API : suite Go complète avec détecteur de courses et go vet ; reprise, rétention, limites de curseur, refus d'accès et stream HTTP/2 maintenu après une période inactive.
-- Réseau : 55 tests sil-net et 117 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
+- Réseau : 55 tests sil-net et 119 tests sil-node ; quatre tests initialement ignorés, dont les deux tests collecteur explicitement lancés et réussis.
 - Parcours réel local : trois nodes libp2p, chaîne simulée FakeChain sans paiement Solana ; une tâche avec publication, claim, calcul, submit, vérification et finalisation. Une qualification supplémentaire vérifie les téléchargements attribués à leur tâche, fragment et tentative. Le navigateur reconstitue 64 étapes et 21 sauts, sans référence manquante pour cet échantillon.
 - Laboratoire : huit nodes et leur relais mis à jour avec l'image propre `localhost/silicium-node:dev-flow2`, conservant les volumes et NAT distincts. Cela ne met pas à jour automatiquement les autres installations.
 
@@ -69,3 +69,7 @@ Le test de provenance réseau lisait aussi les fichiers temporaires `event-*.tmp
 Les animations d'arrivée utilisent les identités résolues dans l'ensemble de la fenêtre, même si l'émetteur n'apparaît pas dans le seul lot SSE entrant. Seuls les événements du lot nouvellement reçu sont animés ; les doublons ne le sont pas. Un test unitaire couvre ce cas et Playwright vérifie explicitement l'apparition de points animés.
 
 Le test d'animation attend la reprise du stream après la purge initiale de la fixture, puis publie une communication nouvelle séparée. Les rapports rechargés en historique ne déclenchent pas d'animation ; l'arrivée suivante est explicitement vérifiée. Le test passe également avec une base fraîche, dans les douze parcours Playwright.
+
+### Nouvelle limite révélée à seize nodes
+
+Après le relevé sain à six workers, la montée à seize workers a reproduit des incidents : HTTP 429 du RPC public partagé par l'IP du laptop. Le correctif réseau `4af4407` réduit les lectures de disponibilité de 2 à 10 secondes, les sépare de la présence et ajoute un délai progressif après échec jusqu'à 60 secondes. Les lectures de claims restent fraîches. Les 119 tests du node passent. Le relevé antérieur de 1095 réussites décrit uniquement sa fenêtre à six workers ; il ne constitue pas une qualification à seize workers.

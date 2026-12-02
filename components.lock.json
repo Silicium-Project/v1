@@ -6,7 +6,7 @@
     "network": {
       "repository": "Silicium-Project/v1-network",
       "path": "network",
-      "commit": "097516dec2d50b0026359831211575ab14b27d3d",
+      "commit": "4af44075a00d058e2d880dd529b2c2f8815dfd0f",
       "visibility": "private"
     },
     "apps/desktop": {
