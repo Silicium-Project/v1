@@ -73,3 +73,5 @@ Le test d'animation attend la reprise du stream après la purge initiale de la f
 ### Nouvelle limite révélée à seize nodes
 
 Après le relevé sain à six workers, la montée à seize workers a reproduit des incidents : HTTP 429 du RPC public partagé par l'IP du laptop. Le correctif réseau `4af4407` réduit les lectures de disponibilité de 2 à 10 secondes, les sépare de la présence et ajoute un délai progressif après échec jusqu'à 60 secondes. Les lectures de claims restent fraîches. Les 119 tests du node passent. Le relevé antérieur de 1095 réussites décrit uniquement sa fenêtre à six workers ; il ne constitue pas une qualification à seize workers.
+
+Le démarrage du relais léger vérifie aussi la présence du runtime ONNX avant tout téléchargement de modèle. Sans runtime dans l’image, il continue immédiatement sans embedding au lieu de télécharger un modèle inutilisable avant de publier sa première télémétrie (`dc91596`).
