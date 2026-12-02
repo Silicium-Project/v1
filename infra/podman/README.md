@@ -40,7 +40,37 @@ podman start sil-nat-node-1
 
 Pour arrêter/supprimer les seules ressources du laboratoire, conserver les données puis supprimer les conteneurs avant les réseaux portant le label `silicium.lab=nat`. L'image reste disponible. Le tunnel SSH doit rester actif pour la remontée au collecteur ; son arrêt laisse les rapports en attente sur disque.
 
-## Résultat observé
+## Gestion persistante
+
+`nat-lab.py` reste le créateur initial non idempotent : ne pas le relancer sur le laboratoire existant. Le contrôleur idempotent s'appuie sur les mêmes noms, réseaux et répertoires `outputs/nat-lab/`. Il ne supprime aucun conteneur, réseau, volume, identité ou donnée.
+
+Installer et activer le service utilisateur (rootless, sans `sudo`) depuis la racine du dépôt :
+
+```sh
+infra/podman/sil-nat-lab install
+sil-nat-lab status
+sil-nat-lab start
+sil-nat-lab stop
+sil-nat-lab scale 9
+sil-nat-lab scale 8
+```
+
+Le nombre souhaité est enregistré dans `outputs/nat-lab/managed-state.json`, distinct du manifeste de création. Il est limité à 0–16 et vaut 8 si aucun état géré n'existe. Une montée ajoute des LAN internes `10.210.N.0/24`, un routeur NAT à l'adresse WAN `172.29.0.(N+10)` et un volume propre `node-N/`. Une baisse arrête les nœuds de plus grand indice avec SIGINT et conserve conteneurs, réseaux et volumes pour les reprendre plus tard. `scale 0` arrête tout le laboratoire, sans effacer ses données.
+
+`silicium-nat-lab.service` démarre au lancement du gestionnaire utilisateur, supervise la réconciliation et reprend les conteneurs après un redémarrage du service ou de la machine. À chaque démarrage, il vérifie les conteneurs via Podman, recrée les espaces réseau manquants, puis réapplique les routes et les règles nftables. Il n'utilise aucun PID enregistré. `status` vérifie les nœuds attendus, l'absence de nœuds excédentaires, les routes et les filtres NAT. L'arrêt envoie SIGINT aux nodes en parallèle avec un délai de 55 secondes, puis coupe les espaces/routeurs sans données applicatives. Les volumes restent intacts. Le gestionnaire reste isolé des processus conmon : son redémarrage ne les tue pas. Un ancien état Podman incohérent après une interruption est réconcilié et vérifié avant d'annoncer un arrêt réussi.
+
+Le tunnel `silicium-nat-collector.service` est associé au laboratoire : démarré avec lui, arrêté avec lui et relancé en cas de coupure. Il utilise un compte SSH non privilégié et rejoint le VPS par son adresse VPN. Le profil VPN système reste géré séparément. Configurer `~/.config/silicium/nat-collector.env` (mode 600) avant l'installation :
+
+```ini
+SIL_LAB_SSH_KEY=/chemin/vers/cle_ssh
+SIL_LAB_SSH_HOST_ALIAS=hote_deja_verifie_dans_known_hosts
+SIL_LAB_SSH_DEST=operateur@10.77.0.1
+SIL_LAB_COLLECTOR_BIND=10.77.0.3:18089
+```
+
+La clé reste dans son fichier protégé, jamais dans l'image ni le dépôt. Sans ce fichier, le tunnel est ignoré ; les nodes peuvent démarrer. Sans VPN/tunnel, les rapports s'accumulent jusqu'à la capacité de leur file, puis les pertes sont signalées : cette conservation n'est pas illimitée. `status` distingue l'état du laboratoire de celui du processus tunnel ; un état sain des conteneurs ne prouve pas une livraison de télémétrie.
+
+## Résultat historique du laboratoire
 
 Huit identités retrouvées dans le collecteur réel, rapports âgés de sept secondes, 5 à 10 pairs déclarés chacun ; Playwright sur le site VPN affiche douze nodes. Les huit adresses NAT distinctes ont été vérifiées dans les logs du relais. Le port TCP 4011 local est accessible, le port du LAN voisin expire. Les connexions via relais fonctionnent. Plusieurs événements DCUtR échouent avec `AttemptsExceeded(3)` : la réussite générale du hole punching reste à diagnostiquer. Les succès vers le desktop ne prouvent pas un succès entre les huit NAT.
 
@@ -58,7 +88,7 @@ SIL_NODE_IMAGE=localhost/silicium-node:dev-dcutr2 SIL_NODE_VERSION=1.1.27-dcutr2
 
 Le constructeur exige Rust 1.99.1 et les dépendances Cargo en cache, utilise temporairement les sources locales du composant réseau, restaure le lock de la chaîne et ne met aucune clé dans l'image. Le binaire indique les commits réseau/distribution ; l'image porte le commit réseau en label OCI. C'est une compilation locale de validation, distincte de l'artefact optimisé de release. L'image de release 1.1.27 est conservée.
 
-Le tunnel de ce laptop est maintenant géré par `silicium-nat-collector.service`, unité systemd utilisateur transitoire avec redémarrage automatique. État : `systemctl --user status silicium-nat-collector`. Arrêt : `systemctl --user stop silicium-nat-collector`. Après redémarrage de la machine, recréer le tunnel avant de relancer les nodes. Aucun changement de configuration VPS n'est requis.
+Sur ce laptop, l'ancien tunnel transitoire a été remplacé par cette unité utilisateur persistante. Le profil `sildev3` doit être actif avec l'adresse configurée. Aucun changement de configuration VPS n'est requis.
 
 ## Chaîne dev et incidents du laboratoire
 
@@ -67,3 +97,11 @@ Le laboratoire configure désormais la même chaîne que le client desktop dev (
 Les alertes rouges RPC couvrent cinq minutes d'historique et peuvent subsister après un redémarrage corrigé. Les arrêts précédents non propres et les pertes d'observations sont conservés comme preuves de couverture ; ils ne sont pas effacés pour remettre le graphe au vert. Les nouveaux containers utilisent SIGINT pour un arrêt propre. Les rôles d'exécution ne sont pas activés par cette correction de configuration réseau.
 
 L'extension de la configuration chaîne aux neuf processus du laboratoire a exposé des réponses HTTP 429 du RPC public et le plafond de 128 processus/threads du relais. Cette charge de chaîne n'est pas qualifiée avec l'endpoint public par défaut : mutualiser/borner les lectures et le backoff, ou fournir un endpoint dimensionné, avant une campagne de tâches. Augmenter seulement les limites de threads ne corrige pas la limitation RPC.
+
+## Qualification du service
+
+Sept tests unitaires/fonctionnels simulant Podman vérifient le changement de taille, la conservation de la configuration et de l'identité, les collisions, la reprise des espaces et l'attente de fin d'arrêt. Le service utilisateur a été installé et son unité vérifiée avec `systemd-analyze --user verify`. Tests réels : 8 → 9 → 8 nodes, LAN 9 interne distinct, puis arrêt/redémarrage complet. Les empreintes des neuf identités/configurations sont inchangées ; huit nodes et leur relais sont laissés actifs, le neuvième à l'arrêt avec ses données. Le dernier cycle complet a pris environ 50 s pour l'arrêt propre et 22 s pour le démarrage avec validation des routes/filtres. Traces locales : `outputs/qualification/lab-service-cycle.json`.
+
+Pour reconstruire l'image attendue par défaut par le gestionnaire : `SIL_NODE_IMAGE=localhost/silicium-node:dev-flow2 python3 infra/podman/build-local-dev.py`, puis construire le routeur avec le Containerfile correspondant. L'image reste sans identités ni configuration du laptop ; chaque node monte son propre répertoire de données. Le service local utilise le checkout d'installation : conserver ce répertoire ou réinstaller le service depuis le nouveau checkout lors d'un déplacement.
+
+Les commandes de réveil ciblent explicitement le seul processus principal du gestionnaire (`--kill-whom=main`) ; les processus de nodes et conmon ne reçoivent pas les signaux de réconciliation. Un test empêche le retour d'une diffusion du signal à tout le service.

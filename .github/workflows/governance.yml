@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      deploy_dev:
+        description: Deploy the qualified governance API and web to development
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -15,6 +20,11 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Preserve installers through deployment and failure
+        run: |
+          docker run --rm --network=none -v "$PWD/infra/vps/deploy-governance-web.sh:/wrapper.sh:ro" -v "$PWD/tools/test-governance-web.sh:/test.sh:ro" ubuntu:24.04 bash /test.sh
+      - name: Test rootless lab lifecycle
+        run: PYTHONPATH=infra/podman python3 -m unittest discover -s infra/podman/tests -v
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod
@@ -135,3 +145,91 @@ jobs:
           path: |
             /tmp/observations.json
             /tmp/collector.log
+
+  deploy-dev:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_dev && github.ref != 'refs/heads/main'
+    needs: [functional, multinode]
+    runs-on: ubuntu-24.04
+    environment: development
+    concurrency:
+      group: release-refs/heads/dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build qualified API and web
+        run: |
+          mkdir -p dist/governance
+          (cd services/api && go build -trimpath -o ../../dist/governance/silicium-api ./cmd/silicium-api)
+          (cd apps/web && npm ci && npm run build)
+      - name: Deploy development with rollback and preserved installers
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/governance_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh_options=(-i "$HOME/.ssh/governance_deploy" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          remote() { ssh "${ssh_options[@]}" "$DEPLOY_HOST" "$@"; }
+          git fetch origin refs/heads/dev:refs/remotes/origin/dev
+          git merge-base --is-ancestor origin/dev HEAD
+          helper='sudo -n /usr/local/sbin/silicium-deploy dev'
+          remote 'mkdir -p "$HOME/.cache/silicium"; umask 077; cat > "$HOME/.cache/silicium/governance-web.new"; mv "$HOME/.cache/silicium/governance-web.new" "$HOME/.cache/silicium/governance-web.sh"' < infra/vps/deploy-governance-web.sh
+          web_command='bash "$HOME/.cache/silicium/governance-web.sh"'
+          test "$(remote id -un)" = silicium-deploy-dev
+          remote 'cat /opt/silicium-dev/bin/silicium-api' > dist/governance/previous-api
+          remote 'tar -C /opt/silicium-dev/web -cf - index.html assets' > dist/governance/previous-web.tar
+          tar -C apps/web/dist -cf "$GITHUB_WORKSPACE/dist/governance/new-web.tar" index.html assets
+          changed=no
+          rollback() {
+            status=$?
+            trap - EXIT
+            if [[ "$status" -ne 0 && "$changed" == yes ]]; then
+              echo 'Deployment failed; restoring previous API and web.'
+              remote "$helper bin silicium-api" < dist/governance/previous-api || true
+              remote "$web_command" < dist/governance/previous-web.tar || true
+              remote "$helper restart" || true
+            fi
+            exit "$status"
+          }
+          trap rollback EXIT
+          changed=yes
+          remote "$helper bin silicium-api" < dist/governance/silicium-api
+          remote "$web_command" < dist/governance/new-web.tar
+          remote "$helper restart"
+          remote 'bash -se' <<'PROBE'
+          set -euo pipefail
+          umask 077
+          view=$(mktemp)
+          stream=$(mktemp)
+          trap 'rm -- "$view" "$stream"' EXIT
+          origin=https://dev.siliciumlabs.org
+          resolve=dev.siliciumlabs.org:443:10.77.0.1
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 3 --resolve "$resolve" "$origin/health" -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 15 --resolve "$resolve" "$origin/v1/governance?match=deployment-stream-probe" -o "$view"
+          cursor=$(python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["access"]=="dev_vpn"; c=v["stream_cursor"]; assert isinstance(c,int); print(c)' "$view")
+          status=0
+          curl -fsS --no-buffer --max-time 3 --resolve "$resolve" "$origin/v1/governance/stream?after=$cursor" -o "$stream" || status=$?
+          test "$status" -eq 0 -o "$status" -eq 28
+          grep -q '^: connected' "$stream"
+          echo 'Development API, VPN boundary and SSE flush verified.'
+          PROBE
