@@ -192,6 +192,11 @@ class NatLabManagerTests(unittest.TestCase):
         sentinel.write_text("identity fixture; no real key material")
         volume = f"{self.root}/outputs/nat-lab/node-9:/data:Z"
         self.assertIn(volume, self.podman.create_args["sil-nat-node-9"])
+        self.assertEqual(
+            self.podman.create_args["sil-nat-node-9"][-4:],
+            ("--config", "/data/node.toml", "--roles", "worker,verifier"),
+        )
+        self.assertNotIn("--roles", self.podman.create_args["sil-nat-relay"])
 
         self.manager.set_desired_count(8)
         self.assertEqual(self.manager.reconcile(), 8)

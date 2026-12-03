@@ -431,6 +431,7 @@ class LabManager:
             "--pids-limit=128", "--security-opt=no-new-privileges", "-v", f"{data}:/data:Z",
             "-e", f"SIL_APP_VERSION={NODE_VERSION}", "-e",
             f"SIL_OBSERVABILITY_URL={OBSERVABILITY_URL}", NODE_IMAGE,
+            "--config", "/data/node.toml", "--roles", "worker,verifier",
         )
         self._ensure_running(node, node_args)
 

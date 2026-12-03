@@ -62,6 +62,6 @@ port = 8760
 level = "info"
 '''
     (data/'node.toml').write_text(config + CHAIN_TEXT)
-    run('run','-d','--name',f'sil-nat-node-{i}','--label','silicium.lab=nat','--user=0','--stop-signal=SIGINT','--network',f'container:{ns}','--memory=192m','--cpus=0.25','--pids-limit=128','--security-opt=no-new-privileges','-v',f'{data}:/data:Z','-e',f'SIL_APP_VERSION={VERSION}','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089',IMAGE)
+    run('run','-d','--name',f'sil-nat-node-{i}','--label','silicium.lab=nat','--user=0','--stop-signal=SIGINT','--network',f'container:{ns}','--memory=192m','--cpus=0.25','--pids-limit=128','--security-opt=no-new-privileges','-v',f'{data}:/data:Z','-e',f'SIL_APP_VERSION={VERSION}','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089',IMAGE,'--config','/data/node.toml','--roles','worker,verifier')
     print(f'node {i}: {lan}.2 -> stateful NAT 172.29.0.{i+10}',flush=True)
 (STATE/'manifest.json').write_text(json.dumps({'count':COUNT,'image':run('image','inspect',IMAGE,'--format','{{.Id}}'),'limitation':'Shared laptop upstream NAT; distinct container NATs. No hole-punch success implied.'},indent=2))
