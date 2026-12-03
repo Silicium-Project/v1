@@ -30,7 +30,7 @@ TARGET="${CARGO_TARGET_DIR:-$HOME/silicium-target-desktop-linux}"
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/apps/desktop/src-tauri/tauri.conf.json")"
 DOWNLOADS="$ROOT/$OUT_REL"
 
-for name in node npm cargo rsync python3 rpmbuild rpm; do
+for name in node npm cargo rsync python3 rpmbuild rpm cpio dpkg-deb; do
   command -v "$name" >/dev/null || { echo "absent du PATH : $name" >&2; exit 1; }
 done
 for file in silicium-node silicium-daemon sil-raytracer-block.wasm sil-pdf-block.wasm libonnxruntime.so; do
@@ -49,11 +49,12 @@ echo "== dépendances web et bureau (Linux)"
 (cd "$WORK/apps/web" && npm ci)
 (cd "$WORK/apps/desktop" && npm ci)
 
-echo "== build Tauri (deb, rpm et AppImage) : $TARGET"
+echo "== build Tauri (deb, rpm et AppImage) : $TARGET ($CHANNEL)"
 # Les sorties précédentes sont retirées : sinon un ancien paquet d'une autre version serait pris.
 rm -rf "$TARGET/release/bundle"
-# Prod : pas de --config. Avec --config explicite, tauri ne retire pas onnxruntime.dll du paquet Linux
-# (tauri.linux.conf.json) et le build échoue (« resource path resources/onnxruntime.dll doesn't exist »).
+# Env vars transmises à cargo/rustc (option_env! SIL_ENV & SIL_RELEASE_CHANNEL).
+export SIL_ENV="$CHANNEL"
+export SIL_RELEASE_CHANNEL="$CHANNEL"
 if [ "$CHANNEL" = "prod" ]; then
   (cd "$WORK/apps/desktop" && CARGO_TARGET_DIR="$TARGET" npm run build)
 else
@@ -101,29 +102,58 @@ done
 
 echo "== publication dans $OUT_REL"
 mkdir -p "$DOWNLOADS"
+rm -f "$DOWNLOADS"/*.AppImage "$DOWNLOADS"/*.deb "$DOWNLOADS"/*.rpm "$DOWNLOADS/app-linux.json"
 # Noms de fichiers : prod inchangé (Silicium_…) ; dev sans espace (« Silicium Dev » donnerait un espace
-# brut dans l'index apt, que apt ne sait pas suivre).
+# brut dans l'index apt, que apt ne sait pas suivre) et isolé de /usr/bin/silicium-*.
 if [ "$CHANNEL" = "dev" ]; then
   DEB="${PKG}_${VERSION}_amd64.deb"
   APP="${PKG}_${VERSION}_amd64.AppImage"
   RPM="${PKG}-${VERSION}-1.x86_64.rpm"
+  python3 "$ROOT/infra/release/isolate-dev-linux-packages.py" \
+    --deb "$DEB_SRC" "$DOWNLOADS/$DEB" \
+    --rpm "$RPM_SRC" "$DOWNLOADS/$RPM"
+  cp "$APP_SRC" "$DOWNLOADS/$APP"
+
+  dpkg-deb -c "$DOWNLOADS/$DEB" > "$LISTING"
+  for name in "${CONTENT[@]}" "silicium-dev" "silicium-dev.desktop" "silicium-dev.png"; do
+    grep -qE "/${name//./\\.}( -> |\$)" "$LISTING" || { echo "absent du .deb dev isolé : $name" >&2; exit 1; }
+  done
+  if grep -qE '/usr/bin/silicium-(desktop|daemon|node)( -> |$)|/usr/lib/Silicium|/silicium-desktop\.png( -> |$)' "$LISTING"; then
+    echo "collision détectée dans .deb dev :" >&2
+    grep -E '/usr/bin/silicium-(desktop|daemon|node)( -> |$)|/usr/lib/Silicium|/silicium-desktop\.png( -> |$)' "$LISTING" >&2
+    exit 1
+  fi
+
+  rpm -qpl "$DOWNLOADS/$RPM" > "$LISTING"
+  for name in "${CONTENT[@]}" "silicium-dev" "silicium-dev.desktop" "silicium-dev.png"; do
+    grep -qE "/${name//./\\.}\$" "$LISTING" || { echo "absent du .rpm dev isolé : $name" >&2; exit 1; }
+  done
+  if grep -qE '/usr/bin/silicium-(desktop|daemon|node)$|/usr/lib/Silicium|/silicium-desktop\.png$' "$LISTING"; then
+    echo "collision détectée dans .rpm dev :" >&2
+    grep -E '/usr/bin/silicium-(desktop|daemon|node)$|/usr/lib/Silicium|/silicium-desktop\.png$' "$LISTING" >&2
+    exit 1
+  fi
 else
   DEB="$(basename "$DEB_SRC")"
   APP="$(basename "$APP_SRC")"
   RPM="$(basename "$RPM_SRC")"
+  cp "$DEB_SRC" "$DOWNLOADS/$DEB"
+  cp "$APP_SRC" "$DOWNLOADS/$APP"
+  cp "$RPM_SRC" "$DOWNLOADS/$RPM"
 fi
-cp "$DEB_SRC" "$DOWNLOADS/$DEB"
-cp "$APP_SRC" "$DOWNLOADS/$APP"
-cp "$RPM_SRC" "$DOWNLOADS/$RPM"
-python3 - "$DOWNLOADS" "$VERSION" "$APP" "$DEB" "$RPM" <<'PY'
+python3 - "$DOWNLOADS" "$VERSION" "$CHANNEL" "$APP" "$DEB" "$RPM" <<'PY'
 import hashlib, json, os, sys
-folder, version, app, deb, rpm = sys.argv[1:6]
+folder, version, channel, app, deb, rpm = sys.argv[1:7]
 def entry(kind, name):
     path = os.path.join(folder, name)
     with open(path, "rb") as handle:
         digest = hashlib.sha256(handle.read()).hexdigest()
     return {"kind": kind, "file": name, "sha256": digest, "bytes": os.path.getsize(path)}
-out = {"version": version, "packages": [entry("AppImage", app), entry("deb", deb), entry("rpm", rpm)]}
+out = {
+    "version": version,
+    "channel": channel,
+    "packages": [entry("AppImage", app), entry("deb", deb), entry("rpm", rpm)],
+}
 with open(os.path.join(folder, "app-linux.json"), "w", encoding="utf-8") as handle:
     json.dump(out, handle, indent=2, ensure_ascii=False)
     handle.write("\n")

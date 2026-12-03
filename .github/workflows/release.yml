@@ -12,12 +12,18 @@ permissions:
 # Channel of the desktop builds: the development builds look for updates on the development site (VPN) and
 # every five minutes; production builds on the public site every six hours.
 env:
+  RUSTUP_TOOLCHAIN: 1.99.1
+  SIL_DISTRIBUTION_COMMIT: ${{ github.sha }}
   SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  governance-qualification:
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/governance.yml
+    secrets: inherit
   tests:
     runs-on: ubuntu-24.04
     steps:
@@ -25,6 +31,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Verify coherent component pins
+        run: python3 tools/check-components-lock.py
+      - name: Dev migration checks
+        run: |
+          python3 -m unittest discover -s infra/vpn -p 'test_*.py' -v
+          python3 -m unittest discover -s infra/vps -p 'test_*.py' -v
+          bash -n infra/vpn/install-server.sh infra/vps/post-deploy-check.sh infra/vps/silicium-deploy-helper.sh
       - name: Access to private dependencies (cargo)
         shell: bash
         env:
@@ -32,6 +45,8 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
+          components: rustfmt, clippy
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -44,6 +59,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: Verify qualified crypto build across all component lockfiles
+        working-directory: network
+        run: |
+          python3 -m unittest discover -s tools -p 'test_crypto_build.py' -v
+          python3 tools/check_crypto_build.py Cargo.lock ../chain/adapter/Cargo.lock ../chain/devnet-job/Cargo.lock ../chain/e2e/Cargo.lock ../chain/node/Cargo.lock ../chain/program/Cargo.lock
+      - name: Install pinned dependency tools
+        run: bash network/tools/install_dependency_tools.sh "$RUNNER_TEMP/dependency-bin"
+      - name: Dependency policy including advisory checks
+        working-directory: network
+        run: python3 tools/check_dependency_policy.py
       - name: Network - wasm test engines, format, clippy, tests
         working-directory: network
         run: |
@@ -87,6 +112,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -98,6 +124,7 @@ jobs:
           go-version-file: services/api/go.mod
       - name: Node (chain/node)
         run: |
+          export SIL_BUILD_COMMIT="$(git -C network rev-parse HEAD)"
           cd chain/node && cargo build --release
           mkdir -p ../../dist/linux-amd64
           cp target/release/silicium-node ../../dist/linux-amd64/
@@ -124,6 +151,8 @@ jobs:
         working-directory: services/api
         run: |
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../../dist/linux-amd64/silicium-api ./cmd/silicium-api
+      - name: Record the packaged app version
+        run: node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version" > dist/linux-amd64/app-version
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-linux-amd64
@@ -145,6 +174,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -202,6 +232,8 @@ jobs:
           name: dist-linux-amd64
           path: dist/linux-amd64
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -212,11 +244,14 @@ jobs:
       - name: Packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm rsync createrepo-c apt-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm cpio libarchive-tools zstd rsync createrepo-c apt-utils
           chmod +x dist/linux-amd64/silicium-node dist/linux-amd64/silicium-api dist/linux-amd64/sil-raytracer-block dist/linux-amd64/sil-sandbox-launch
       - name: AppImage, deb, rpm
-        run: bash infra/release/build-linux-desktop.sh
+        env:
+          PKG_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+        run: bash infra/release/build-linux-desktop.sh "$PKG_CHANNEL"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main'
         with:
           name: packages-linux
           path: |
@@ -225,17 +260,16 @@ jobs:
             apps/web/public/downloads/*.rpm
             apps/web/public/downloads/app-linux.json
           retention-days: 30
-      # Dev : paquets « silicium-dev » (dist/linux-dev), construits après le prod et envoyés à part.
-      - name: AppImage, deb, rpm (dev)
-        if: github.ref != 'refs/heads/main'
-        run: bash infra/release/build-linux-desktop.sh dev
+      # Dev : paquets « silicium-dev » isolés (dist/linux-dev), publiés à la place de la prod sur la branche dev.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref != 'refs/heads/main'
         with:
-          name: packages-linux-dev
+          name: packages-linux
           path: |
+            dist/linux-dev/*.AppImage
             dist/linux-dev/*.deb
             dist/linux-dev/*.rpm
+            dist/linux-dev/app-linux.json
           retention-days: 30
 
   windows-installer:
@@ -261,6 +295,8 @@ jobs:
           name: dist-linux-amd64
           path: dist/linux-amd64
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -289,6 +325,7 @@ jobs:
         shell: pwsh
         env:
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
           cd apps/web; npm ci
           cd ../desktop; npm ci
@@ -297,6 +334,7 @@ jobs:
         shell: pwsh
         env:
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
           cd apps/web
           node scripts/copy-node-bundle.mjs
@@ -353,18 +391,10 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
-          version=$(ls packages | grep -oE 'Silicium_[0-9.]+' | head -1 | sed 's/Silicium_//')
-          echo "version: $version"
+          version=$(python3 -c 'import json; print(json.load(open("packages/app-linux.json"))["version"])')
+          echo "version: $version ($SIL_ENV)"
           bash infra/release/publish-update-manifest.sh "$version" "$SIL_ENV" "$RUNNER_TEMP/update" packages packages-win
           echo "UPDATE_DIR=$RUNNER_TEMP/update" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: github.ref != 'refs/heads/main'
-        with:
-          name: packages-linux-dev
-          path: packages-dev
-      - name: Dev packages into the repositories (deb, rpm only)
-        if: github.ref != 'refs/heads/main'
-        run: find packages-dev -maxdepth 1 \( -name '*.deb' -o -name '*.rpm' \) -exec cp -f {} packages/ \;
       - name: Publish repositories
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -416,6 +446,11 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Site
         working-directory: apps/web
+        env:
+          SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          VITE_SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          VITE_DESKTOP_SCHEME: ${{ github.ref == 'refs/heads/main' && 'silicium' || 'silicium-dev' }}
         run: |
           npm ci
           node scripts/copy-node-bundle.mjs
@@ -427,7 +462,8 @@ jobs:
           retention-days: 30
 
   deploy:
-    needs: [site, linux-binaries, repos]
+    needs: [site, linux-binaries, repos, governance-qualification]
+    if: ${{ always() && needs.site.result == 'success' && needs.linux-binaries.result == 'success' && needs.repos.result == 'success' && (github.ref != 'refs/heads/dev' || needs.governance-qualification.result == 'success') }}
     runs-on: ubuntu-24.04
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
     steps:
@@ -454,7 +490,8 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
-        run: bash infra/vps/deploy.sh "$DEPLOY_HOST"
+        run: |
+          bash infra/vps/deploy.sh "$DEPLOY_HOST"
       - name: Site
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -489,7 +526,7 @@ jobs:
           # No checkout in this job: gh must be told the repository (it otherwise looks for a git checkout).
           GH_REPO: ${{ github.repository }}
         run: |
-          version=$(ls release | grep -oE 'Silicium_[0-9.]+' | head -1 | sed 's/Silicium_//')
+          version=$(python3 -c 'import json; print(json.load(open("release/app-linux.json"))["version"])')
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then echo "release $tag already exists"; exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Silicium $version" \

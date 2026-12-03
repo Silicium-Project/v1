@@ -10,3 +10,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Vérifier que le lock est un JSON valide
         run: python3 -m json.tool components.lock.json > /dev/null
+      - name: Verify component pins match the committed gitlinks
+        run: python3 tools/check-components-lock.py
+      - name: Verify dev configuration migration
+        run: |
+          python3 -m unittest discover -s infra/vpn -p 'test_*.py' -v
+          python3 -m unittest discover -s infra/vps -p 'test_*.py' -v
+          bash -n infra/vpn/install-server.sh infra/vps/post-deploy-check.sh infra/vps/silicium-deploy-helper.sh
