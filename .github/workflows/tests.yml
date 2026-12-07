@@ -1,0 +1,91 @@
+# Component test suite on the pinned commits: format, lint, tests for network, API, site and chain.
+# Runs on every pull request and is reused by release.yml before any build or deployment.
+# Pull requests from forks have no access to COMPONENTS_READ_TOKEN and cannot run it.
+name: tests
+on:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: 1.99.1
+jobs:
+  components:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Verify coherent component pins
+        run: python3 tools/check-components-lock.py
+      - name: Verify pin consistency and provenance
+        env:
+          GH_TOKEN: ${{ secrets.COMPONENTS_READ_TOKEN }}
+          # Warnings until every component works on a single main branch; then set the repository
+          # variable SIL_STRICT_PINS to true to make unreviewed pins blocking.
+          SIL_STRICT_PINS: ${{ vars.SIL_STRICT_PINS }}
+        run: python3 tools/check-pins.py --provenance
+      - name: Dev migration checks
+        run: |
+          python3 -m unittest discover -s infra/vpn -p 'test_*.py' -v
+          python3 -m unittest discover -s infra/vps -p 'test_*.py' -v
+          bash -n infra/vpn/install-server.sh infra/vps/post-deploy-check.sh infra/vps/silicium-deploy-helper.sh
+      - name: Access to private dependencies (cargo)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.COMPONENTS_READ_TOKEN }}
+        run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            network
+            chain/node
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/api/go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Verify qualified crypto build across all component lockfiles
+        working-directory: network
+        run: |
+          python3 -m unittest discover -s tools -p 'test_crypto_build.py' -v
+          python3 tools/check_crypto_build.py Cargo.lock ../chain/adapter/Cargo.lock ../chain/devnet-job/Cargo.lock ../chain/e2e/Cargo.lock ../chain/node/Cargo.lock ../chain/program/Cargo.lock
+      - name: Install pinned dependency tools
+        run: bash network/tools/install_dependency_tools.sh "$RUNNER_TEMP/dependency-bin"
+      - name: Dependency policy including advisory checks
+        working-directory: network
+        run: python3 tools/check_dependency_policy.py
+      - name: Network - wasm test engines, format, clippy, tests
+        working-directory: network
+        run: |
+          cargo build -p sil-raytracer --bin sil-raytracer-block --target wasm32-wasip1 --release
+          cargo build -p sil-wl-render --bin sil-render-reference --target wasm32-wasip1
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          cargo test -p sil-node idle_cost -- --ignored
+      - name: API - vet, format, tests
+        working-directory: services/api
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+      - name: Site - typecheck and tests
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Chain - check each crate
+        working-directory: chain
+        run: |
+          for c in adapter devnet-job e2e node program; do
+            cargo check --manifest-path "$c/Cargo.toml"
+          done
