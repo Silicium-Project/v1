@@ -6,7 +6,7 @@
     "network": {
       "repository": "Silicium-Project/v1-network",
       "path": "network",
-      "commit": "23f28eb7583ad52d2fe44c08238e38a77bfcb23f",
+      "commit": "91b7c438402626b77ee838272d05fa95904a975f",
       "visibility": "private"
     },
     "apps/desktop": {
@@ -30,7 +30,7 @@
     "chain": {
       "repository": "Silicium-Project/v1-chain",
       "path": "chain",
-      "commit": "e7018c53198fb5ed624960b028bc96c5822ccb3d",
+      "commit": "eba4e8783a69cfeb537a657cb9eab082d8a5e8cb",
       "visibility": "private"
     }
   }
