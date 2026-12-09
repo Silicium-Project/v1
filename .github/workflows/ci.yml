@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Vérifier que le lock est un JSON valide
         run: python3 -m json.tool components.lock.json > /dev/null
+      - name: CI reuse keys
+        run: python3 -m unittest discover -s tools -p 'test_ci_keys.py' -v
       - name: Verify component pins match the committed gitlinks
         run: python3 tools/check-components-lock.py
       - name: Verify dev configuration migration
