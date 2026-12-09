@@ -71,6 +71,7 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
           cargo test -p sil-node idle_cost -- --ignored
+          cargo test -p sil-node each_fragment_is_computed_once -- --ignored
       - name: API - vet, format, tests
         working-directory: services/api
         run: |
