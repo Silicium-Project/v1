@@ -14,7 +14,6 @@ permissions:
 # every five minutes; production builds on the public site every six hours.
 env:
   RUSTUP_TOOLCHAIN: 1.99.1
-  SIL_DISTRIBUTION_COMMIT: ${{ github.sha }}
   SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
 concurrency:
   group: release-${{ github.ref }}
@@ -495,6 +494,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
+          echo "$GITHUB_SHA" > dist/linux-amd64/distribution-commit
           bash infra/vps/deploy.sh "$DEPLOY_HOST"
       - name: Site
         env:

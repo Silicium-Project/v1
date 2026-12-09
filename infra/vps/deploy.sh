@@ -46,6 +46,13 @@ if [[ -f "$root/dist/linux-amd64/app-version" ]]; then
   sed -i "s/^Environment=SIL_APP_VERSION=.*/Environment=SIL_APP_VERSION=$app_version/" "$stage/silicium-node$suffix.service"
 fi
 
+# Stamp the v1 commit that assembled this distribution (no longer compiled into silicium-node).
+if [[ -f "$root/dist/linux-amd64/distribution-commit" ]]; then
+  distribution_commit="$(cat "$root/dist/linux-amd64/distribution-commit")"
+  [[ "$distribution_commit" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid distribution commit" >&2; exit 1; }
+  sed -i "s/^Environment=SIL_DISTRIBUTION_COMMIT=.*/Environment=SIL_DISTRIBUTION_COMMIT=$distribution_commit/" "$stage/silicium-node$suffix.service"
+fi
+
 # Development governance reads use the verified VPN source, without an operator bearer.
 if [[ "$env_name" == dev ]]; then
   printf '\n[Service]\nEnvironment=SIL_OBSERVABILITY_URL=http://127.0.0.1:8081\n' >> "$stage/silicium-node-dev.service"
