@@ -11,6 +11,7 @@ on:
         type: boolean
         default: false
 permissions:
+  actions: read
   contents: read
 jobs:
   functional:
@@ -20,6 +21,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_keys.py --github-output --lookup functional
       - name: Preserve installers through deployment and failure
         run: |
           docker run --rm --network=none -v "$PWD/infra/vps/deploy-governance-web.sh:/wrapper.sh:ro" -v "$PWD/tools/test-governance-web.sh:/test.sh:ro" ubuntu:24.04 bash /test.sh
@@ -102,6 +110,17 @@ jobs:
             apps/web/test-results
             apps/web/test-results-vpn
             apps/web/test-results-scale
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.functional != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-functional-${{ steps.reuse.outputs.functional }}
   multinode:
     runs-on: ubuntu-24.04
     env:
@@ -111,6 +130,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_keys.py --github-output --lookup multinode
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod
@@ -145,6 +171,17 @@ jobs:
           path: |
             /tmp/observations.json
             /tmp/collector.log
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.multinode != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-multinode-${{ steps.reuse.outputs.multinode }}
 
   deploy-dev:
     if: github.event_name == 'workflow_dispatch' && inputs.deploy_dev && github.ref != 'refs/heads/main'

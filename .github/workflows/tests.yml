@@ -6,6 +6,7 @@ on:
   pull_request:
   workflow_call:
 permissions:
+  actions: read
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.99.1
@@ -17,6 +18,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_keys.py --github-output --lookup network-test chain-test api-test web-test
       - name: Verify coherent component pins
         run: python3 tools/check-components-lock.py
       - name: Verify pin consistency and provenance
@@ -90,3 +98,32 @@ jobs:
           for c in adapter devnet-job e2e node program; do
             cargo check --manifest-path "$c/Cargo.toml"
           done
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.network-test != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-network-test-${{ steps.reuse.outputs.network-test }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.chain-test != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-chain-test-${{ steps.reuse.outputs.chain-test }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.api-test != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-api-test-${{ steps.reuse.outputs.api-test }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.web-test != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-web-test-${{ steps.reuse.outputs.web-test }}
