@@ -206,6 +206,24 @@ add verifier j  while  Δ( v · Π_(j in quorum) π_j  −  Σ S_j )⁺  >  fee_
 The audit floor and quorum size are thus derived from the stake. Canaries give the ground truth. This replaces the
 unweighted draw of ADR 0010 and the bond-weighted draw of the second version (there is no deposit to weigh).
 
+- **The quorum is fixed once, when the job is created.** The ledger cannot read `π` (each node has its own view of
+  the chain), and a quorum that varied per verifier would let the first approver finalize a fragment that the program
+  then refuses to settle. So the node that prepares the requester's terms applies the rule above to the verifiers
+  online, with their on-chain `π` and reserve, ranked by `π` then reserve; `v` is the value of one fragment and
+  `fee_j` the verifier reward for it. The result is odd (a majority always exists, ADR 0012) and at most 15. The
+  requester signs it like the other terms; the ledger and the program then require exactly that many approvals.
+- **Verifier `π` on-chain** replaces the ADR 0006 score: the same model as workers (D5), with its own configuration and
+  population counters. Each approved settlement is a good outcome under every candidate half-life; a proven contrary
+  verdict (ADR 0012) is a proven fault: `π = 1` for ever, the fault counted in the population, the whole reserve
+  confiscated (70/30) and no later release. Eligibility is `π < 1`.
+- **Canaries (voluntary requester).** A requester may slip into its job fragments whose result it already knows. It
+  commits in the terms to a Merkle root with one leaf per fragment: `H(job ‖ fragment ‖ result ‖ salt)` for a canary,
+  the same with a random value for the others, so nobody can tell which fragments are canaries, nor how many. It pays
+  them like the others. If the settled result of a canary differs from the committed one, the leaf and its path prove
+  the fault of the worker that submitted it and of the verifiers that approved it: `π = 1`, and their whole reserve
+  goes to the requester (no honest majority exists on that fragment). The proof needs no signature: it checks itself
+  and pays only the requester.
+
 ## D4. Money
 
 - **Payment** = units × rate, for the work done.
@@ -240,6 +258,11 @@ slash. Allocation (D1–D3) stays a node policy computed from the signed ledger.
     done online. Under 8 events, or on a tie, the longest (least forgetting).
 - **Release** of a withholding once it is older than the memory horizon `1 / (1 − δ)` = half-life / ln 2 of the
   configuration in force. While `δ` = no forgetting, nothing is released.
+- **Verifiers** follow the same rules with their own accounts (`[verifier-config]`, `[verifier-stats, shard]`): the
+  program computes their `π` at settlement and refuses an approver with a proven fault (D3).
+- **Canary proof** (`ProveCanary`): the escrow terms carry the requester's canary root (zero without canaries); the
+  program checks the leaf and its path against it and the settled result of the fragment, then applies the proven
+  fault to each accused key (the worker of the fragment, its approvers). An accused already at fault is skipped.
 
 # Validation
 
@@ -257,12 +280,15 @@ lazy verifier, whitewashing, wash trading and farm-then-exploit. Acceptance crit
    fragments without `trusted_requesters` (the list stays an optional local filter); the simulation.
 1. **No format change.** Ticket-based claim rank (D1, D2) in the node, seed from a posterior slot.
 2. **Incompatible deployment:** worker account, withholding `r = π`, whole-reserve slash, configuration account (D4, D5).
-3. **Incompatible deployment:** verifier selection by ticket and quorum rule (D3), in the ledger draw.
-4. **Canaries and probes**, then the remaining metrics of the catalogue, one declaration each.
+3. **Incompatible deployment:** verifier `π` on-chain (replaces ADR 0006), verifier ranking by ticket, quorum rule
+   (D3) computed at job creation.
+4. **Incompatible deployment:** canaries committed by the requester and their on-chain proof; then probes and the
+   remaining metrics of the catalogue, one declaration each.
 
-Status: lots 0 to 2 (with D5 as above) are implemented on the `feat/reputation-core` branches of `v1-network`,
-`v1-chain` and `v1`, not merged; D3 is a node policy only (offers ranked by verifier ticket). The program has not yet
-been built for SBF nor run on a validator.
+Status: lots 0 to 4 (canaries only, not probes) are implemented on the `feat/reputation-core` branches of
+`v1-network`, `v1-chain`, `v1-api`, `v1-web` and `v1`, not merged. The node answers the quorum at
+`/v1/network/quorum` and the API puts it in the terms. The web wallet sends a zero canary root: building a commitment
+on the requester side is still to do. The program has not yet been built for SBF nor run on a validator.
 
 # Consequences
 
@@ -278,12 +304,16 @@ been built for SBF nor run on a validator.
 - At genesis every node has the same prior; the witness fixed point starts slowly.
 - Weighting by settled value biases `φ` low (fraudsters caught late weigh more), on the nodes and on-chain alike.
 - Without an observed fault, `δ` stays at no forgetting and withholdings are not released (D4, D5).
-- A worker fault proof pays every approver in one transaction: at most 5 approvers fit in 1 232 bytes.
+- A worker fault proof pays every approver in one transaction: at most 5 approvers fit in 1 232 bytes. A canary proof
+  at full depth (256 fragments) carries at most 4 accused per transaction; more take several transactions.
+- The quorum is computed from the view of the node that prepares the terms. A requester can lower it for itself; it
+  only bears its own risk.
+- A canary only helps a requester that knows the right result, by computing it itself or from an earlier job.
 - An attacker with capital and patience can still buy standing; the defence is cost, not impossibility.
 
 # Open points
 
-- Who injects and funds canaries.
+- Canaries injected by someone other than the requester (funded by the network) and the matching node metric.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
 - The probe protocol per dimension (network, disk, GPU) and its frequency.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
