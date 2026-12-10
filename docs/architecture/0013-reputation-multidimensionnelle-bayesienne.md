@@ -217,12 +217,15 @@ unweighted draw of ADR 0010 and the bond-weighted draw of the second version (th
   verdict (ADR 0012) is a proven fault: `π = 1` for ever, the fault counted in the population, the whole reserve
   confiscated (70/30) and no later release. Eligibility is `π < 1`.
 - **Canaries (voluntary requester).** A requester may slip into its job fragments whose result it already knows. It
-  commits in the terms to a Merkle root with one leaf per fragment: `H(job ‖ fragment ‖ result ‖ salt)` for a canary,
-  the same with a random value for the others, so nobody can tell which fragments are canaries, nor how many. It pays
-  them like the others. If the settled result of a canary differs from the committed one, the leaf and its path prove
-  the fault of the worker that submitted it and of the verifiers that approved it: `π = 1`, and their whole reserve
-  goes to the requester (no honest majority exists on that fragment). The proof needs no signature: it checks itself
-  and pays only the requester.
+  commits in the signed spec and in the escrow terms to a Merkle root with one leaf per fragment:
+  `H(fragment ‖ result ‖ salt)` for a canary, the same with a random value for the others, so nobody can tell which
+  fragments are canaries, nor how many. The job is not in the leaf: its identifier hashes the spec that carries the
+  root. It pays them like the others. Once the job is settled, the requester reveals each canary in the ledger
+  (`CanaryReveal`, signed by the requester, checked against the root); every node then scores the approvers of that
+  fragment on the **canary detection** metric (success when the verdict matches the truth). If the settled result
+  differs from the committed one, the leaf and its path prove the fault of the worker that submitted it and of the
+  verifiers that approved it: `π = 1`, and their whole reserve goes to the requester (no honest majority exists on
+  that fragment). The proof needs no signature: it checks itself and pays only the requester.
 
 ## D4. Money
 
@@ -263,6 +266,11 @@ slash. Allocation (D1–D3) stays a node policy computed from the signed ledger.
 - **Canary proof** (`ProveCanary`): the escrow terms carry the requester's canary root (zero without canaries); the
   program checks the leaf and its path against it and the settled result of the fragment, then applies the proven
   fault to each accused key (the worker of the fragment, its approvers). An accused already at fault is skipped.
+  The node serves the settled fragments of a job (`/v1/jobs/{id}/settled`: result, worker, approvers) so that the
+  requester can compare.
+- **Compute.** `π` in 128-bit fixed point is costly on BPF: 200 000 to 350 000 units for one settlement, about
+  270 000 for a canary proof (measured on a local validator). Settlement, penalty and canary proof transactions ask
+  for the maximum compute budget (1 400 000 units).
 
 # Validation
 
@@ -287,8 +295,10 @@ lazy verifier, whitewashing, wash trading and farm-then-exploit. Acceptance crit
 
 Status: lots 0 to 4 (canaries only, not probes) are implemented on the `feat/reputation-core` branches of
 `v1-network`, `v1-chain`, `v1-api`, `v1-web` and `v1`, not merged. The node answers the quorum at
-`/v1/network/quorum` and the API puts it in the terms. The web wallet sends a zero canary root: building a commitment
-on the requester side is still to do. The program has not yet been built for SBF nor run on a validator.
+`/v1/network/quorum` and the API puts it in the terms. The web wallet offers one canary on `calcul/sha256` jobs (the
+only workload it can compute itself), keeps the plan on the device, reveals and proves; a shared vector
+(`contracts/vectors/canary.json`) fixes the bytes on both sides. The program is built for SBF and every adapter
+test passes on a local validator, a wrong canary proved by its requester included. Nothing is deployed on devnet.
 
 # Consequences
 
@@ -313,7 +323,8 @@ on the requester side is still to do. The program has not yet been built for SBF
 
 # Open points
 
-- Canaries injected by someone other than the requester (funded by the network) and the matching node metric.
+- Canaries injected by someone other than the requester (funded by the network).
+- The canary plan lives only on the requester's device: a lost browser loses the reveal.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
 - The probe protocol per dimension (network, disk, GPU) and its frequency.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
