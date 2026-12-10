@@ -370,9 +370,12 @@ accelerator: the target answers `Busy` by default, and the GPU runtime is not in
 - Canaries injected by someone other than the requester (funded by the network).
 - The canary plan lives only on the requester's device: a lost browser loses the reveal.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
+- **GPU probing is disabled** (`KINDS` in `probe_loop.rs` leaves out `Gpu`). No node has an accelerator, so every GPU
+  probe would be silent: it would take slots of the round and fill the signed log and gossip with empty records. The
+  kind is still verified on receipt, and the code stays. Re-enable it by adding `ProbeKind::Gpu` back to `KINDS` once a
+  node answers `Product`.
 - GPU runtime: `product` returns `None` by default. A node with a GPU must provide it (wgpu or CUDA, to be chosen).
-  Nodes without a GPU stay silent for `PROBE_GPU` and keep being probed while their need is high: a 'no capability'
-  signal is still to be designed. The registry hash changes with `PROBE_GPU`: incompatible with the previous network.
+  The probing of silent GPU peers is switched off (above); a 'no capability' signal is still to be designed. The registry hash changes with `PROBE_GPU`: incompatible with the previous network.
 - Retention deposits are kept in memory: a target that restarts fails recalls, which the model reads as a fault. A
   durable store and a rule for legitimate restarts are still to be designed.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
