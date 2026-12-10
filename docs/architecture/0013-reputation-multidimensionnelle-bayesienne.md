@@ -90,9 +90,26 @@ Initial catalogue (each line is one metric):
 | Delegation | delegated task succeeded, choice better than expected, no linked delegate |
 | Requester | funded job settled, abusive dispute |
 
-Sources: a real job with a duration anchored on a Solana slot (ADR 0009), or a probe with a known answer launched by a
-peer and signed in the ledger. **Canaries** (fragments with a committed known result) give verification a ground truth
+Sources: a real job with a duration anchored on a Solana slot (ADR 0009), or a probe between two peers signed in the
+ledger (below). **Canaries** (fragments with a committed known result) give verification a ground truth
 that agreement with a majority cannot give.
+
+**Probes (lot 5, first part).** A probe is a challenge-response between a prober `p` and a target `t`, outside any job:
+
+- **Need.** `need(t)` = the pseudo-count of the prior of `t`'s metric minus its own evidence, rounded up. A known node
+  needs none; forgetting brings the need back. No rate is fixed by hand.
+- **Draw.** Once per window of 150 slots, a seed `H(slot hash)` is read from the chain. The pair is due when
+  `H(seed ‖ p ‖ t) < 2⁶⁴ · need / (N · draws per epoch)`, `N` the number of keys in the epoch snapshot. A prober cannot
+  choose its targets, and summed over an epoch a target gets about its need in probes.
+- **Challenge.** `H("sil/v1/probe-challenge" ‖ seed ‖ p ‖ t)`. The target signs it (`ProbeEcho`) and the prober
+  records `ProbeRecord { window, slot hash, p, t, sent_at, outcome, signature }`, where the outcome is `Answered { rtt,
+  echo }` or `Silent`. An echo that does not verify counts as silence.
+- **Journal.** Probes travel on the gossip topic `v1/probes` (verified before relay) and in the catch-up request
+  `Probes`. They are kept in a bounded log (`max_probes`), one per (window, prober, target), purged after the job
+  retention, and written to a separate disk store replayed at start.
+- **Observations.** `availability` (Bernoulli, `Peer`, `NETWORK`, witnessed by the prober) from every probe, `latency`
+  (Duration) from answered probes. The engine reads them with the job observations; the snapshot clock follows the
+  latest probe.
 
 ## M2. Population and learned parameters
 
@@ -293,12 +310,15 @@ lazy verifier, whitewashing, wash trading and farm-then-exploit. Acceptance crit
 4. **Incompatible deployment:** canaries committed by the requester and their on-chain proof; then probes and the
    remaining metrics of the catalogue, one declaration each.
 
-Status: lots 0 to 4 (canaries only, not probes) are implemented on the `feat/reputation-core` branches of
+Status: lots 0 to 4 are implemented on the `feat/reputation-core` branches of
 `v1-network`, `v1-chain`, `v1-api`, `v1-web` and `v1`, not merged. The node answers the quorum at
 `/v1/network/quorum` and the API puts it in the terms. The web wallet offers one canary on `calcul/sha256` jobs (the
 only workload it can compute itself), keeps the plan on the device, reveals and proves; a shared vector
 (`contracts/vectors/canary.json`) fixes the bytes on both sides. The program is built for SBF and every adapter
 test passes on a local validator, a wrong canary proved by its requester included. Nothing is deployed on devnet.
+
+Probes (latency, availability) are wired in `v1-network` as described in M1 (catch-up, gossip, echo, disk log, belief
+observations), with unit tests; they have not yet run on a multi-node network.
 
 # Consequences
 
@@ -323,10 +343,15 @@ test passes on a local validator, a wrong canary proved by its requester include
 
 # Open points
 
+- Probe echoes: the target signs any challenge of a prober that is not itself. It cannot be forced to echo a
+  challenge of another pair, but it does not check the window of the slot hash. The prober reports its own round-trip,
+  so latency is weighted by the prober's witness reliability (M6) only.
+- Probe history grows with the number of (window, prober, target) triples while the population grows; the model keeps
+  every probe observation in memory. Decay makes old ones negligible: a bound on memory is still to be designed.
 - Canaries injected by someone other than the requester (funded by the network).
 - The canary plan lives only on the requester's device: a lost browser loses the reveal.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
-- The probe protocol per dimension (network, disk, GPU) and its frequency.
+- The probe protocol for the other dimensions (throughput, retention, GPU), one declaration each.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
 
 # Discarded alternatives
