@@ -1,260 +1,300 @@
-# ADR 0013 — Reputation: an economic security core, then a performance layer
+# ADR 0013 — Reputation: one Bayesian trust model, assignment by decantation
 
-**Status**: proposed. This is a rewrite of the first version of ADR 0013 ("Multi-dimensional Bayesian reputation and
-probabilistic claim assignment"). It keeps what that version already delivered (phase 1: the deterministic primitives
-of `sil-bayes`; phase 2: the resource vector of `sil-workload-spec::Resources`) and reorders the rest: security first,
-performance after.
+**Status**: proposed. Third version of ADR 0013. The first ("Multi-dimensional Bayesian reputation and probabilistic
+claim assignment") delivered phase 1 (the deterministic primitives of `sil-bayes`) and phase 2 (the resource vector
+`sil-workload-spec::Resources`). The second put a security core first, but with many hand-set constants (`L0`, `κ`,
+`λ`, half-lives, `C`, quantile, `B_cap`, `γ`, `p_min`…). This version keeps the second one's security goals and
+replaces those constants with **one Bayesian model** whose parameters are learned from the ledger or derived from the
+money at stake.
 
-ADR 0006, 0008, 0010 and 0012 stay in force. This ADR extends them (a worker account, a reserve for workers, a weighted
-draw); each extension is listed in the rollout and none changes them before its own lot.
-
-The numerical values in this text are **starting points**, to be set by the simulation described in § "Validation".
-They are not decisions.
+ADR 0006, 0008, 0010 and 0012 stay in force until the lot that extends them (see Rollout).
 
 ## Context
 
 What the network has on `dev` today:
 
 - A local score per worker and per verifier (`sil-reputation`): `(good + 1) / (good + bad + 2)`, success weight 1 to 2
-  by value, half-life 7 days. It counts only observations from `trusted_requesters` (`[trust] requesters` in the node
-  configuration), and it caps `max_parallel` (at most 8 tasks, with a floor of 4 in the node).
-- A derived score read from the ledger (`derived_reputation`): same rule, deterministic, display only.
+  by value, half-life 7 days, fed only by `trusted_requesters`. The list is empty on the `dev` nodes (governance
+  reports of 2026-12-09), so every score stays at 0.5.
 - An on-chain verifier score (ADR 0006): start 5 000, +100 per approved settlement, −1 000 per penalty, eligible from
-  2 500.
-- A reserve on verifier rewards (ADR 0010): 50 % withheld, released after 20 own votes or 24 h; confiscated on a proven
-  contrary verdict (ADR 0012), 70 % to the requester and 30 % to the majority.
-- Claims ordered by `(anchor_slot, issued_at_ms, id)` (ADR 0009); verifiers drawn from a Solana slot hash (ADR 0010).
+  2 500. A reserve on verifier rewards (ADR 0010), confiscated on a proven contrary verdict (ADR 0012, 70/30).
+- Claims: the ledger accepts the first valid claim in the order `(anchor_slot, issued_at_ms, id)` (ADR 0009); nodes
+  wait their turn in a deterministic rank per fragment, `(load, sha256(job ‖ fragment ‖ peer))`, `r × 2 s` for rank `r`,
+  at most 5 steps (network `2cd4194`). In practice one node computes each fragment.
 
-Problems this leaves, in order of seriousness:
-
-1. **A fresh key looks better than a mediocre honest one.** An unknown key scores 0.5; a machine with a genuinely mixed
-   record scores below it. Abandoning a bad identity is free (whitewashing).
-2. **One key, one chance.** The verifier draw does not weigh what is at risk. An owner of ten keys without any bond
-   holds ten times the seats of an honest owner of one key. The first version of this ADR acknowledged the same limit
-   for claims.
-3. **Evidence is not weighted by cost.** An observation counts if its requester is in a configured list, whatever the
-   value actually settled. Colluding parties can exchange small jobs to build a record.
-4. **No ground truth for verifiers.** A verifier is "right" when it agrees with the outcome. A colluding majority
-   validates itself.
-5. **No audit floor.** Nothing keeps verifying a machine whose record is excellent, so a long honest record can be
-   spent on one large fraud.
-6. **Workers have no on-chain standing.** Only verifiers have an account; a worker's record is each node's opinion.
-7. **The local score does not work today.** The governance reports of the `dev` network on 2026-12-09 show
-   `trusted_requesters: []` on the three active nodes: every score stays at 0.5 and `max_parallel` never grows.
+Problems: a fresh key scores above a mixed honest record (free whitewashing); one key, one chance in the draws (Sybil);
+evidence costs nothing to fake between colluders; a verifier is "right" when it agrees with a majority that can collude;
+nothing stops a long record from being spent on one fraud; workers have no on-chain standing; there is no deposit, so
+nothing is seizable but withheld rewards.
 
 ## Principles
 
-1. **Reputation is not the security.** Security comes from value at risk, verification and proof of fault. Reputation
-   only lowers the cost of verifying machines that have earned it, and it never removes verification entirely.
-2. **Cheap to lose, slow to gain.** A bad outcome weighs more than a good one and fades more slowly. A proven fault is
-   permanent.
-3. **Evidence has a price.** What counts is what moved money on-chain, so faking it costs fees and locked reserve.
-4. **Bound the damage per identity, not per person.** Nobody can tell that two keys have one owner. The rules must
-   hold when they have.
-5. **Deterministic where it governs.** Any value used to allocate work or money is computed from signed events and
-   on-chain state with integer fixed-point arithmetic (`sil-bayes`). Floating point is for display only.
-6. **Measured, never declared.** No self-declared value (announced VRAM, announced disk) enters a score until a
-   measurement corroborates it.
+1. **Trust is a posterior belief.** Every score is a posterior distribution computed by Bayes' rule from observations.
+   There is one model; each metric is an instance of it.
+2. **No hand-set constant.** Each parameter is learned from the ledger (empirical Bayes, predictive likelihood) or
+   derived from the money at stake. The only convention is a reference hyperprior (Jeffreys).
+3. **Evidence is worth its witness.** An observation weighs what the party attesting it is trusted for. Colluding
+   newcomers vouching for each other produce almost no evidence.
+4. **Integrity is a barrier, not a weight.** Fraud is never compensated by speed or capacity.
+5. **Paid for work, trusted by belief.** A reward is units × rate. Belief decides what a node may be given and how much
+   of its reward is withheld; it never changes the price of work done.
+6. **Nobody is selected.** Each candidate computes its own verifiable ticket; the best rise by decantation, the others
+   keep being measured.
+7. **Deterministic where it governs.** Integer fixed-point arithmetic (`sil-bayes`), one snapshot per epoch, a seed
+   nobody chooses. Floating point is for display only.
+8. **Measured, never declared**, and **extensible**: a new metric is one declaration, not new engine code.
 
 ## Threat model
 
 | Attack | Goal | Answered by |
 |---|---|---|
-| Disposable keys (Sybil) | many seats or many free claims | A1, A5 |
-| Whitewashing | shed a bad record | A4 |
-| Colluding worker and verifiers | validate a false result | A5, A6 |
-| Lazy verifier (rubber stamp) | collect rewards without checking | A6 (canaries) |
-| Wash trading | build a record with self-dealing | A3 |
-| Farm then exploit | spend a long record on one fraud | A1, A6 (audit floor) |
-| False penalty by a requester | harm an honest verifier | proof-based penalty (ADR 0012, unchanged) |
+| Disposable keys (Sybil) | many seats, many free claims | M2, M3, D1 (`L`), D4 |
+| Whitewashing | shed a bad record | M2 (prior from measured newcomers) |
+| Wash trading, collusion ring | build a record with accomplices | M3 (witness, pair), M6 |
+| Lazy verifier | collect without checking | M1 (canaries), D3 |
+| Farm then exploit | spend a record on one fraud | D4 (limit), D1 (`L`) |
+| Grinding the draw | choose a favourable seed | D1 (posterior slot seed) |
+| False penalty | harm an honest verifier | proof-based penalty (ADR 0012, unchanged) |
 
-Out of scope: an attacker who holds real capital and behaves honestly for long enough. The defence is only that this
-costs more than the fraud can return (see the inequality in A6).
+Out of scope: an attacker who works honestly long enough with real capital. The defence is that fraud never pays more
+than what it forfeits (D4).
 
-# Part A — Security core (done first)
+# Part 1 — The model
 
-## A1. Value at risk per identity
+## M1. Observations and the metric registry
 
-Each identity has a **limit on the value it may hold in open work**:
-
-```
-limit(id) = L0 + κ · ( bond(id) + τ · earned(id) )
-```
-
-- `L0` is a small constant: a new identity can work, on small jobs only (the probation).
-- `bond(id)` is the reserve held in its name (A2), plus an optional deposit.
-- `earned(id)` is the standing value built from settled work (A3, A4).
-- A node refuses to claim above the limit of the claimant it sees. This is a node policy computed from the signed
-  ledger and the last confirmed on-chain standing; it is not a consensus rule, because the ledger does not read
-  Solana state (ADR 0006). **The hard guarantee is the settlement-time reserve and slash**, which the program enforces.
-
-This replaces "number of tasks" with "value at risk" as the quota. A fleet of disposable keys then shares a small
-bound per key instead of multiplying parallelism. It does not stop a fleet from existing; it bounds what each key can
-lose or steal, and this is the stated principle 4.
-
-## A2. On-chain account and reserve for workers
-
-Same shape as `VerifierAccount`: `standing`, `reserved`, `settled value`, `faults` (the layout is to be fixed with the
-program; the verifier account is 24 bytes today).
-
-- The share withheld from a worker's reward follows its standing: from `R_new` (for example 50 %, as for verifiers)
-  down to `R_min` (for example 10 %) as the standing grows. A new worker therefore builds its bond out of its own
-  earnings, with no deposit.
-- A proven fault confiscates the reserve (the ADR 0012 mechanism, 70/30 unchanged).
-- A worker whose standing falls under a threshold is not paid; same rule as `IneligibleVerifier`.
-
-## A3. Evidence weighted by value, with saturation per pair
-
-- Only a **settled fragment** is evidence: it moved money on-chain. The list `trusted_requesters` stops being a
-  precondition. Any requester can produce evidence, and producing it costs the fees and the escrow.
-- Weight of one settlement: `w = min(w_max, 1 + log10(1 + value))` (as today, with a cap).
-- **Saturation per pair** (requester, subject): the total counted for one pair is
-  `C · (1 − e^(−Σw / C))`, computed with a fixed table. Repeating the same exchange stops paying after `C`.
-  Self-dealing and rings of two parties therefore build a bounded record.
-- The set of requesters that vouch for a subject is available to the offline analysis (an alert for rings), but it is
-  not a rule.
-
-## A4. A conservative score
-
-- Rank and gate on a **low quantile** (for example 20 %) of a Beta distribution, not on its mean.
-- Pessimistic prior (for example Beta(1, 3)): an unknown identity ranks below a record that is genuinely mixed.
-- Asymmetry: a failure counts `λ` times a success (start at `λ = 4`).
-- Two half-lives: successes fade over about 14 days, failures over about 30 days. An identity must keep working to keep
-  its rank, and a bad period is forgotten more slowly than a good one.
-- A proven fault (signed contrary verdict, ADR 0012) is counted on-chain and does not fade by itself.
-
-## A5. Verifier draw weighted by bond
-
-The draw keeps its source (a slot hash posterior to the result, ADR 0010) and gains a weight:
+An observation `y_t` is a typed ledger event or a signed probe, with an age `a_t`, a **witness** and a **pair**
+(subject, counterpart). Each metric is a declaration in a registry versioned with the network (its hash is announced
+in presence, so all nodes compute the same thing):
 
 ```
-weight(id) = min(bond(id), B_cap) · standing(id)^γ
+MetricSpec { id, family, role, dimensions, extractor, witness, integrity }
 ```
 
-- The cap `B_cap` prevents the largest holder from taking every seat.
-- **A shared probation lane**: at most a fixed share `p_probation` of the seats of each fragment is open to identities
-  with no bond, and that share is split among all of them. A fleet of keys with no bond shares one lane; it does not
-  multiply it. (The first version gave every agent its own floor, which a fleet multiplies.)
-- Quorum size follows the standing (A6). The number of verifiers per fragment, still open in ADR 0010, is set here.
+- `family`: **Bernoulli** (rates, Beta prior), **LogNormal** (positive measurements, Normal-Gamma prior on the log),
+  **Duration** (delays, Gamma prior).
+- `role`: worker, verifier, requester, peer, delegator. `dimensions`: a mask over `compute`, `memory`, `network`,
+  `storage` (0 to 100), the resource vector of phase 2 (formerly § 3 of this ADR; the comments in `tools/workloads/`
+  that cite "ADR 0013 § 3" refer to it). Scores are kept per dimension, never per workload name.
+- `integrity`: whether a bad value is also evidence of fraud (M4).
 
-## A6. Audit floor and canaries
+Initial catalogue (each line is one metric):
 
-- **Audit floor.** Verification intensity may fall with standing, but never under `k_min` verifiers, and a random share
-  `p_min` of fragments (start 10 %, drawn from the same slot hash) always receives the full quorum, whoever the worker
-  is. The aim is that cheating is never worth it:
+| Family | Metrics |
+|---|---|
+| Network | latency (RTT), acceptance delay, upload and download throughput, availability |
+| Compute | result accepted, completed within lease, speed (units/s), timeliness |
+| GPU / AI | memory fit per size step, GPU throughput, inference throughput, inference accuracy |
+| Storage | retention (retrieval challenge), read and write speed, time to loss |
+| Verification | verdict matches decision, **canary detection**, verdict within window, verification delay |
+| Delegation | delegated task succeeded, choice better than expected, no linked delegate |
+| Requester | funded job settled, abusive dispute |
 
-  ```
-  gain_of_cheating  <  p_audit · ( slash + discounted_future_earnings )
-  ```
+Sources: a real job with a duration anchored on a Solana slot (ADR 0009), or a probe with a known answer launched by a
+peer and signed in the ledger. **Canaries** (fragments with a committed known result) give verification a ground truth
+that agreement with a majority cannot give.
 
-  `p_min` and the bond are set so that this holds for the modeled attackers.
-- **Canaries.** Fragments whose result is known and which a verifier cannot tell from real ones. A verifier that
-  approves a known-bad result loses its reserve (the ADR 0012 mechanism); one that rejects a known-good result loses
-  a small step of standing. Canaries give the ground truth that agreement with a majority cannot give.
-  The escrow holds a commitment (hash of the expected result) opened at settlement. Who funds and injects them is an
-  open point.
+## M2. Population and learned parameters
 
-## A7. Where the numbers come from
+Recomputed per epoch from the ledger, identically on every node:
 
-All Part A values (`L0`, `κ`, `τ`, `R_new`, `R_min`, `C`, `λ`, half-lives, `B_cap`, `γ`, `p_probation`, `p_min`,
-`k_min`) are set by simulation before any format change (see Validation).
+| Parameter | Meaning | Learned by |
+|---|---|---|
+| `η_m` (e.g. `μ_m, κ_m`) | prior of metric `m` = distribution of **newcomers** | moments with sampling-noise correction, or marginal likelihood |
+| `δ_m` | forgetting factor | maximum predictive log-likelihood (replay the ledger) |
+| `ρ_m` | correlation of outcomes inside one pair | between-pair dispersion |
+| `τ_m` | transfer between dimensions | correlation across dimensions |
+| `π_0, ε_m, φ_m` | share of fraudsters among newcomers, error rate of honest nodes, cheat rate of fraudsters | EM on the mixture (M4) |
 
-# Part B — Performance layer (later)
+A new key inherits the **measured** quality of newcomers: if newcomers turn bad, the prior of the next ones falls by
+itself. To resist poisoning (a farm flooding the population), the population is estimated on keys weighted by the value
+they have settled.
 
-This is the content of the first version of this ADR, kept and reduced. It answers "who is good at what", and it reads
-Part A's standing as a gate: **a Part B score never lifts a limit set by A1 and never touches money.**
+## M3. Weight of one observation
 
-- **B1. Measured dimensions**, starting with three scalars (reliability, verification accuracy, timeliness), then
-  network speed, computation speed, storage retention, model inference and GPU/RAM capability. Rates use
-  Beta-Bernoulli; continuous measurements use Normal-Gamma. All transcendental functions go through fixed
-  tables in integer arithmetic (`sil-bayes`, phase 1, done).
-- **B2. Measurement sources.** A real job's result with a duration anchored on-chain (a Solana slot, ADR 0009), or a
-  probe with a known answer launched by a peer and signed as a ledger event.
-- **B3. Specialization by resource vector** (formerly § 3 of this ADR; the comments in `tools/workloads/` that cite
-  "ADR 0013 § 3" refer to this). The vector `compute`, `memory`, `network`, `storage` (0 to 100) comes from the static
-  descriptor of the workload (`sil-workload-spec::Resources`, phase 2, done). Scoring reads the vector, never the
-  workload name.
-- **B4. Power-to-result diagrams** per dimension, learned from verified measurements, to detect a gap between announced
-  power and result. A signal for the score; never a reason to reject a result.
-- **B5. Dynamic thresholds** by network state, deterministic, clamped and smoothed.
-- **B6. Claim assignment.** Independent draw per claim, `hash(slot_seed ‖ claim_id) < p(score)`, with `p` growing with
-  the waiting time of the fragment so that no fragment blocks. The floor for the smallest agent comes from the shared
-  probation lane (A5), not from a per-key chance.
-- **B7. Exploration** of a new agent's specialization with a Thompson-style bandit, inside the value limit of A1.
+```
+w_t = δ_m^(a_t) · ω_witness(t) · 1 / (1 + (n_pair − 1) · ρ_m)
+```
+
+- Freshness `δ^a ≤ 1`, with `a = max(0, now − t)`: an observation never counts more than once.
+- Witness reliability `ω` (M6): evidence is worth whoever attests it.
+- Pair independence: the `n`-th observation of one pair adds less. One pair contributes at most about `κ_pair + 1`
+  observations, the old saturation `C`, now measured.
+
+## M4. Integrity: one belief per node
+
+A node is honest (rare errors, rate `ε_m`) or a fraudster (cheats, rate `φ_m`). Evidence from all roles adds up in
+log-odds:
+
+```
+logit π_i = logit π_0 + Σ_t w_t · log( P(y_t | fraudster) / P(y_t | honest) )
+```
+
+A good event lowers `π`, a bad one raises it. A **proven fault** (signed contrary verdict, falsified result, canary
+approved) is impossible for an honest node, so `π_i = 1` permanently, with no special rule.
+
+## M5. Competence: one belief per metric and dimension
+
+Conjugate update on discounted sufficient statistics:
+
+```
+η_(i,m,d) = η_(m,d) + τ_m · (evidence of i on other dimensions) + Σ_t w_t · T(y_t)
+```
+
+Bernoulli: `Beta(μκ + Σ w·y, (1−μ)κ + Σ w·(1−y))`. LogNormal: Normal-Gamma on `log y`, predictive Student-t. Duration:
+`Gamma(a + k·Σ w, b + Σ w·y)`. Each family exposes three operations: **observe**, **posterior**, **quantile**.
+
+## M6. Witness reliability
+
+```
+ω_i = (1 − π_i) · E[θ_i, verdict]     (canary detection weighs first)
+```
+
+`ω` depends on `π` and `θ`, which depend on `ω`: it is computed as a fixed point per epoch. Every weight is at most 1,
+so the iteration converges, and on the same snapshot every node finds the same values.
+
+# Part 2 — Decisions
+
+## D1. The ticket
+
+For fragment `f` of job `k`, each candidate `i` (fresh presence, right role and workload, memory fit
+`P(fit | M_k) ≥ 1/2`) computes:
+
+1. Seed: `g = SHA256(job ‖ f ‖ attempt ‖ b)`, `b` the hash of a Solana slot **after** the job's anchor. Neither the
+   requester nor the worker can grind it.
+2. One draw per metric: `u_(i,m) = (H64(g ‖ key_i ‖ m) + ½) / 2^64`, then `θ̃_(i,m) = Q_m(u_(i,m) | η_(i,m))`. This is
+   Thompson sampling made deterministic: a well-known node draws near its mean, a newcomer draws widely.
+3. Expected value of the work, with the job's resource vector `r_k` and work size `W_k`:
+
+   ```
+   Ũ = v_k · θ̃_accepted · θ̃_completed − c_k · W_k · Σ_d (r_(k,d) / Σ r_k) · τ̃_(i,d)
+   ```
+
+   `v_k` is the fragment value; `c_k` is the cost of delay declared by the requester (lamports per second), **0 by
+   default**.
+4. Uncovered fraud loss, with `S_i` the node's reserve: `L = π_i · max(0, v_k − S_i)`. `π` is used as is: it already is
+   a probability, so this is the exact expected loss, and exclusion from large stakes is deterministic.
+5. `ticket = Ũ − L`, in lamports. Both terms share the unit, so no weight is needed, and fraud cannot be bought back.
+
+A newcomer (`S = 0`, `π = π_0`) cannot win a large fragment: even a perfect draw gives `v (1 − π_0)`. It wins when
+better nodes are busy (load comes first in the rank) and on small fragments, where its handicap `π_0 · v` is tiny.
+Each settled fragment grows its reserve, narrows its posterior and lowers `π`: it climbs the ladder of stakes without
+anyone choosing it.
+
+## D2. Claim rank and the single-claim property
+
+The rank key becomes `(load, −ticket, peer)`; the delay `r × 2 s` (at most 5 steps) does not change. Two properties:
+
+- **Safety (unchanged rule):** the ledger keeps accepting the first valid claim. The ticket only orders who claims
+  first; it never decides which claim wins. If two nodes disagree on tickets, the worst case is duplicated work,
+  never two winners.
+- **Efficiency:** one node computes each fragment when nodes share the snapshot, as today. Conditions: beliefs read
+  from the epoch snapshot, not live state; the seed varies per fragment; excluded candidates are removed by everyone.
+
+Tests: "3 idle workers, 5 fragments → 5 executions" still passes; same snapshot ⇒ same rank on every node; different
+snapshots ⇒ at most 2 executions and exactly 1 accepted claim.
+
+## D3. Verifiers
+
+Selected by the same ticket, with `v` = value judged and the verification metrics. The quorum grows while one more
+verifier lowers the expected uncovered loss by more than its fee:
+
+```
+add verifier j  while  Δ( v · Π_(j in quorum) π_j  −  Σ S_j )⁺  >  fee_j
+```
+
+The audit floor and quorum size are thus derived from the stake. Canaries give the ground truth. This replaces the
+unweighted draw of ADR 0010 and the bond-weighted draw of the second version (there is no deposit to weigh).
+
+## D4. Money
+
+- **Payment** = units × rate, for the work done.
+- **Withholding** on each payment: `r_i = π_i`. A newcomer keeps much in reserve, a trusted node almost nothing.
+  Release once the amount is outside the memory horizon `1 / (1 − δ)`.
+- **Maximum slash at once** = the whole reserve `S_i`: restitution of what was wrongly paid first, the rest split as in
+  ADR 0012 (70% to the requester, 30% to the approvers of the fragment). For a worker, the proof is its own signed
+  `Submit` whose result differs from the settled one (D5); the settled result stands, so nothing was wrongly paid on
+  that fragment and the restitution is zero.
+- **Open-work limit** (node policy): `open value ≤ S_i + V_rep,i`, with `V_rep = recent mean earnings × memory horizon`,
+  and at least one fragment. Stealing everything open then forfeits at least as much as it brings.
+
+## D5. On-chain part
+
+The program cannot recompute the model. Workers get an account like `VerifierAccount` (reserve, settled value, faults).
+The program computes `π` from **on-chain evidence only** (settlements and proven faults), with the same equations in
+integers and population parameters read from a configuration account updated per epoch. It enforces withholding and
+slash. Allocation (D1–D3) stays a node policy computed from the signed ledger.
+
+- **Proven worker fault.** The worker's own `Submit` event (`Domain::Event`), checked by the Ed25519 precompile in the
+  same transaction, whose result differs from the settled result of the fragment. Valid only for workloads with one
+  right result (`Recompute`, `Sampling`); never in tolerance mode. Anyone may send it. On-chain, `ε = 0` for this
+  evidence: it is impossible for an honest node (M4).
+- **Nobody writes the configuration.** The program learns it itself, once per epoch (24 h), from population
+  counters spread over 16 shard accounts (`[worker-stats, shard]`, chosen by the worker key). Anyone may send the
+  update; nobody chooses a value. A key enters the counters at its first settlement, so empty keys change nothing.
+  - `π_0, φ`: EM on the honest/fraudster mixture, each key weighted by `1 + settled value` (M2). Keys without a fault
+    are grouped by number of settlements (powers of two); a class is evaluated at its mean.
+  - `δ`: the candidate half-life with the highest predictive log-likelihood, from the grid shared with the nodes
+    (`sil_bayes::forgetting`). Each worker account keeps its evidence under every candidate; each event (settlement,
+    proven fault) is predicted by the belief just before it and scored for every candidate: the ledger replay of M2,
+    done online. Under 8 events, or on a tie, the longest (least forgetting).
+- **Release** of a withholding once it is older than the memory horizon `1 / (1 − δ)` = half-life / ln 2 of the
+  configuration in force. While `δ` = no forgetting, nothing is released.
 
 # Validation
 
-A simulation comes first, as a test harness in the repository on the deterministic crates. It models:
+A simulation comes first, as a test harness on the deterministic crates. It models a Sybil farm, a collusion ring, a
+lazy verifier, whitewashing, wash trading and farm-then-exploit. Acceptance criteria:
 
-- a Sybil farm (many keys, no bond);
-- a collusion ring (worker and verifiers with one owner);
-- a lazy verifier (rubber stamp);
-- whitewashing (restart after a bad record);
-- wash trading between two parties;
-- farm-then-exploit.
-
-Acceptance criteria, for the chosen parameters:
-
-1. For every modeled attacker, the expected net gain is zero or negative, including its fees and locked reserve.
-2. An honest worker with no deposit reaches its full limit after a bounded, stated number of settled jobs.
-3. The share of fragments fully verified stays above `p_min` and the total verification cost stays within a stated
-   multiple of today's.
-4. Two nodes with the same ledger and the same chain snapshot compute the same values, bit for bit.
+1. For every modelled attacker, the expected net gain is zero or negative, fees and forfeited reserve included.
+2. An honest newcomer reaches full capacity after a bounded, stated number of settled fragments.
+3. The learned parameters converge on the simulated ledger and recover the parameters used to generate it.
+4. Bit-for-bit determinism across nodes for beliefs, tickets and ranks; exactly one accepted claim per attempt.
 
 # Rollout
 
-Each lot that changes a signed or on-chain format is an incompatible deployment (as ADR 0009, 0010 and 0012): all nodes
-move together, and existing ledgers are set aside by the established mechanism. The lots are grouped to keep that to
-a minimum.
+0. **No format change.** Generic engine in `sil-reputation` (families, registry, M2–M6); evidence from settled
+   fragments without `trusted_requesters` (the list stays an optional local filter); the simulation.
+1. **No format change.** Ticket-based claim rank (D1, D2) in the node, seed from a posterior slot.
+2. **Incompatible deployment:** worker account, withholding `r = π`, whole-reserve slash, configuration account (D4, D5).
+3. **Incompatible deployment:** verifier selection by ticket and quorum rule (D3), in the ledger draw.
+4. **Canaries and probes**, then the remaining metrics of the catalogue, one declaration each.
 
-0. **No format change.** Make the existing local score work: configure the requesters of the `dev` network, or source
-   evidence from settlements (A3). Apply the pessimistic prior, the asymmetry and the two half-lives (A4) to the local
-   score. Build the simulation.
-1. **One incompatible deployment:** worker account and worker reserve (A2), value-weighted evidence with saturation
-   (A3), value limit (A1).
-2. **One incompatible deployment:** weighted draw with a shared probation lane, quorum size by standing, audit floor
-   (A5, A6).
-3. **Canaries** (A6), once the injector and the funding are decided.
-4. **Part B**, in the order B1, B2, B3 (done), then B4 to B7, driven by measured need (heterogeneous GPU or inference
-   machines).
+Status: lots 0 to 2 (with D5 as above) are implemented on the `feat/reputation-core` branches of `v1-network`,
+`v1-chain` and `v1`, not merged; D3 is a node policy only (offers ranked by verifier ticket). The program has not yet
+been built for SBF nor run on a validator.
 
 # Consequences
 
-- The security of the reputation no longer depends on a list of trusted requesters, so the configuration problem of
-  `dev` stops being a condition of correctness.
-- A new honest worker is slower to reach full capacity: its bond is earned from its own rewards. This is the price of
-  not asking for a deposit.
-- Verification costs more on average than a pure reputation system would allow, because of the audit floor and the
-  canaries. This is deliberate.
-- The program gains a worker account and a larger reserve logic: more state, more tests, a new audit surface.
-- Dependency on the chain grows: if the RPC is down or wrong, standing and reserve cannot be read. Several RPCs or a
-  cross-check remain an open point from ADR 0009.
-- `sil-reputation` stays as a local opinion for display and for peers' ordering, with no effect on allocation or money.
+- No list of trusted requesters is needed for correctness. No constant to tune by hand: parameters move with the
+  network, and a change of behaviour of newcomers changes their prior.
+- A newcomer starts slowly: small stakes, most of its reward withheld. This is the price of having no deposit.
+- Each epoch costs a fixed-point pass over the ledger (estimation and witness fixed point).
+- The program gains a worker account, a configuration account and the integer belief of D5.
 
 # Limits acknowledged
 
-- An attacker with real capital who behaves honestly long enough can still buy standing. The defence is cost, not
-  impossibility.
-- A bond cap (`B_cap`) limits concentration but also limits how much a large honest operator can be trusted.
-- Canaries cost money and trust a rule on who may inject them.
-- A fleet of keys still exists; only the damage per key and the seats per fleet are bounded.
+- Population estimates can be poisoned; weighting by settled value limits it, it does not remove it.
+- At genesis every node has the same prior; the witness fixed point starts slowly.
+- Weighting by settled value biases `φ` low (fraudsters caught late weigh more), on the nodes and on-chain alike.
+- Without an observed fault, `δ` stays at no forgetting and withholdings are not released (D4, D5).
+- A worker fault proof pays every approver in one transaction: at most 5 approvers fit in 1 232 bytes.
+- An attacker with capital and patience can still buy standing; the defence is cost, not impossibility.
 
 # Open points
 
-- Who injects and funds canaries (the protocol from a fee, or requesters with a published commitment).
-- Whether an optional deposit (to skip the probation) is allowed, and its cap.
-- Account layout and the exact reserve curve `R(standing)` for workers.
-- Number of verifiers per fragment and the form of `k(standing)`.
-- Whether the saturation `C` is per pair only, or also per requester-subject neighbourhood.
-- Floors, ceilings and smoothing of the dynamic thresholds of B5; the form of `p(score)` in B6.
+- Who injects and funds canaries.
+- Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
+- The probe protocol per dimension (network, disk, GPU) and its frequency.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
 
 # Discarded alternatives
 
-- **The first version of this ADR in full, first.** Ten phases and many unset values, with the main attack (disposable
-  keys) left open.
-- **Reputation alone, with no value at risk.** A record can be built and sold, or spent on one fraud.
-- **Stake alone (no reputation).** It excludes small honest machines and ignores track record.
-- **A trust graph (EigenTrust style) as a rule.** Heavy, hard to make deterministic, and sensitive to the first
-  trusted nodes. Kept only as an offline alert (A3).
-- **A central authority that scores machines.** Against the stated goal of an autonomous network.
+- **The second version's constants** (`L0`, `κ`, `λ`, quantile 20 %, two half-lives, `C`, `B_cap`, `γ`, `p_min`):
+  each was a guess to tune; here each becomes a learned parameter or a consequence of the stake.
+- **Global weights per metric.** Arbitrary, and they let speed compensate fraud. Weights come from the task's own
+  resource vector and delay cost.
+- **A bond-weighted draw.** There is no deposit; the reserve and `L` play its role.
+- **Explicit selection of the best node.** It concentrates work and stops measuring the others; decantation keeps
+  exploring in proportion to uncertainty.
+- **A central authority that scores machines.** Against the goal of an autonomous network.
