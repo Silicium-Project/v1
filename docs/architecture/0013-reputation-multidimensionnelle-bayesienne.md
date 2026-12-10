@@ -98,9 +98,9 @@ that agreement with a majority cannot give.
 
 - **Need.** `need(t)` = the pseudo-count of the prior of `t`'s metric minus its own evidence, rounded up. A known node
   needs none; forgetting brings the need back. No rate is fixed by hand.
-- **Kinds.** Three kinds, each with its own draw, need and metric: `Latency` (availability and latency), `Throughput`
-  (`PROBE_THROUGHPUT`, LogNormal) and `Retention` (`PROBE_RETENTION`, Bernoulli, integrity). The need of a kind is the
-  need of its metric.
+- **Kinds.** Four kinds, each with its own draw, need and metric: `Latency` (availability and latency), `Throughput`
+  (`PROBE_THROUGHPUT`, LogNormal), `Retention` (`PROBE_RETENTION`, Bernoulli, integrity) and `Gpu` (`PROBE_GPU`,
+  LogNormal, `COMPUTE`). The need of a kind is the need of its metric.
 - **Draw.** Once per window of 150 slots, a seed `H("sil/v1/probe-seed" ‖ kind ‖ slot hash)` is read from the chain.
   The pair is due when `H(seed ‖ p ‖ t) < 2⁶⁴ · need / (N · draws per epoch)`, `N` the number of keys in the epoch
   snapshot. A prober cannot choose its targets, and summed over an epoch a target gets about its need in probes.
@@ -112,6 +112,11 @@ that agreement with a majority cannot give.
   - *Retention.* The prober deposits `DEPOSIT_BYTES` (768) of data derived from its own signed label, once per window
     where the draw hits. Two windows later, if it deposited for that target, it asks for a 64-byte slice at an offset
     chosen by the challenge; the target answers from its store. A wrong or missing slice is `Recall { ok: false }`.
+  - *Gpu.* The challenge gives two matrices `A`, `B` of size 128 over `Z/65521`. The target returns `C = A·B`
+    (16 KiB, `u16` each). The prober checks `A·(B·r) = C·r` for two vectors `r` derived from its own signature of the
+    challenge (`ProductCheck`), so the target cannot predict them; a wrong `C` passes with probability at most `1/p²`.
+    The record is `Product { elapsed }`, with throughput in operations per second. A node without an accelerator answers
+    `Busy`: the probe is silent. No node has an accelerator yet.
   - Every record is signed by the prober in a `ProbeRecord { version, window, slot hash, p, t, kind, sent_at, outcome,
     signature }`. Anyone verifies the signature; the latency echo and the bulk size are checked by the record rules.
 - **Journal.** Probes travel on the gossip topic `v1/probes` (verified before relay) and in the catch-up request
@@ -120,7 +125,7 @@ that agreement with a majority cannot give.
   bounded store (4096 entries, oldest out); they are lost on restart.
 - **Observations.** `availability` (Bernoulli, `Peer`, `NETWORK`, witnessed by the prober) and `latency` (Duration) from
   every latency probe, `throughput` (LogNormal, bytes per second) from every verified bulk transfer, `retention` (Bernoulli)
-  from every recall. A silent throughput probe gives no observation: there is no value to weigh. The engine reads them
+  from every recall, `gpu throughput` (LogNormal, operations per second) from every verified product. A silent throughput probe gives no observation: there is no value to weigh. The engine reads them
   with the job observations; the snapshot clock follows the latest probe.
 
 ## M2. Population and learned parameters
@@ -331,7 +336,8 @@ test passes on a local validator, a wrong canary proved by its requester include
 
 Probes (latency, availability, throughput, retention) are wired in `v1-network` as described in M1 (catch-up, gossip,
 echo, bulk, deposit and recall requests, disk log, belief observations), with unit tests; they have not yet run on a
-multi-node network. GPU is not declared yet.
+multi-node network. The GPU probe (`Product`, Freivalds check, metric `PROBE_GPU`) is implemented, but no node has an
+accelerator: the target answers `Busy` by default, and the GPU runtime is not in the node.
 
 # Consequences
 
@@ -364,7 +370,9 @@ multi-node network. GPU is not declared yet.
 - Canaries injected by someone other than the requester (funded by the network).
 - The canary plan lives only on the requester's device: a lost browser loses the reveal.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
-- The GPU dimension: no probe yet. It needs a deterministic computation with a known answer, one declaration each.
+- GPU runtime: `product` returns `None` by default. A node with a GPU must provide it (wgpu or CUDA, to be chosen).
+  Nodes without a GPU stay silent for `PROBE_GPU` and keep being probed while their need is high: a 'no capability'
+  signal is still to be designed. The registry hash changes with `PROBE_GPU`: incompatible with the previous network.
 - Retention deposits are kept in memory: a target that restarts fails recalls, which the model reads as a fault. A
   durable store and a rule for legitimate restarts are still to be designed.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
