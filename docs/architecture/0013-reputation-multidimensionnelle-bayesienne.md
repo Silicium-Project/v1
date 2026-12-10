@@ -98,18 +98,30 @@ that agreement with a majority cannot give.
 
 - **Need.** `need(t)` = the pseudo-count of the prior of `t`'s metric minus its own evidence, rounded up. A known node
   needs none; forgetting brings the need back. No rate is fixed by hand.
-- **Draw.** Once per window of 150 slots, a seed `H(slot hash)` is read from the chain. The pair is due when
-  `H(seed ‖ p ‖ t) < 2⁶⁴ · need / (N · draws per epoch)`, `N` the number of keys in the epoch snapshot. A prober cannot
-  choose its targets, and summed over an epoch a target gets about its need in probes.
-- **Challenge.** `H("sil/v1/probe-challenge" ‖ seed ‖ p ‖ t)`. The target signs it (`ProbeEcho`) and the prober
-  records `ProbeRecord { window, slot hash, p, t, sent_at, outcome, signature }`, where the outcome is `Answered { rtt,
-  echo }` or `Silent`. An echo that does not verify counts as silence.
+- **Kinds.** Three kinds, each with its own draw, need and metric: `Latency` (availability and latency), `Throughput`
+  (`PROBE_THROUGHPUT`, LogNormal) and `Retention` (`PROBE_RETENTION`, Bernoulli, integrity). The need of a kind is the
+  need of its metric.
+- **Draw.** Once per window of 150 slots, a seed `H("sil/v1/probe-seed" ‖ kind ‖ slot hash)` is read from the chain.
+  The pair is due when `H(seed ‖ p ‖ t) < 2⁶⁴ · need / (N · draws per epoch)`, `N` the number of keys in the epoch
+  snapshot. A prober cannot choose its targets, and summed over an epoch a target gets about its need in probes.
+- **Challenge.** `H("sil/v1/probe-challenge" ‖ seed ‖ p ‖ t)`, with the kind in the seed.
+  - *Latency.* The target signs the challenge (`ProbeEcho`); the prober records `Answered { rtt, echo }` or `Silent`.
+    An echo that does not verify counts as silence.
+  - *Throughput.* The target returns `BULK_BYTES` (16 KiB) of payload derived from the challenge; the prober checks
+    the bytes and records `Bulk { bytes, elapsed }`. Wrong or missing bytes count as silence.
+  - *Retention.* The prober deposits `DEPOSIT_BYTES` (768) of data derived from its own signed label, once per window
+    where the draw hits. Two windows later, if it deposited for that target, it asks for a 64-byte slice at an offset
+    chosen by the challenge; the target answers from its store. A wrong or missing slice is `Recall { ok: false }`.
+  - Every record is signed by the prober in a `ProbeRecord { version, window, slot hash, p, t, kind, sent_at, outcome,
+    signature }`. Anyone verifies the signature; the latency echo and the bulk size are checked by the record rules.
 - **Journal.** Probes travel on the gossip topic `v1/probes` (verified before relay) and in the catch-up request
-  `Probes`. They are kept in a bounded log (`max_probes`), one per (window, prober, target), purged after the job
-  retention, and written to a separate disk store replayed at start.
-- **Observations.** `availability` (Bernoulli, `Peer`, `NETWORK`, witnessed by the prober) from every probe, `latency`
-  (Duration) from answered probes. The engine reads them with the job observations; the snapshot clock follows the
-  latest probe.
+  `Probes`. They are kept in a bounded log (`max_probes`), one per (window, prober, target, kind), purged after the job
+  retention, and written to a separate disk store replayed at start. A target keeps the deposits it receives in a
+  bounded store (4096 entries, oldest out); they are lost on restart.
+- **Observations.** `availability` (Bernoulli, `Peer`, `NETWORK`, witnessed by the prober) and `latency` (Duration) from
+  every latency probe, `throughput` (LogNormal, bytes per second) from every verified bulk transfer, `retention` (Bernoulli)
+  from every recall. A silent throughput probe gives no observation: there is no value to weigh. The engine reads them
+  with the job observations; the snapshot clock follows the latest probe.
 
 ## M2. Population and learned parameters
 
@@ -317,8 +329,9 @@ only workload it can compute itself), keeps the plan on the device, reveals and 
 (`contracts/vectors/canary.json`) fixes the bytes on both sides. The program is built for SBF and every adapter
 test passes on a local validator, a wrong canary proved by its requester included. Nothing is deployed on devnet.
 
-Probes (latency, availability) are wired in `v1-network` as described in M1 (catch-up, gossip, echo, disk log, belief
-observations), with unit tests; they have not yet run on a multi-node network.
+Probes (latency, availability, throughput, retention) are wired in `v1-network` as described in M1 (catch-up, gossip,
+echo, bulk, deposit and recall requests, disk log, belief observations), with unit tests; they have not yet run on a
+multi-node network. GPU is not declared yet.
 
 # Consequences
 
@@ -351,7 +364,9 @@ observations), with unit tests; they have not yet run on a multi-node network.
 - Canaries injected by someone other than the requester (funded by the network).
 - The canary plan lives only on the requester's device: a lost browser loses the reveal.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
-- The probe protocol for the other dimensions (throughput, retention, GPU), one declaration each.
+- The GPU dimension: no probe yet. It needs a deterministic computation with a known answer, one declaration each.
+- Retention deposits are kept in memory: a target that restarts fails recalls, which the model reads as a fault. A
+  durable store and a rule for legitimate restarts are still to be designed.
 - Cross-checking several Solana RPCs for the reads this ADR adds.
 
 # Discarded alternatives
