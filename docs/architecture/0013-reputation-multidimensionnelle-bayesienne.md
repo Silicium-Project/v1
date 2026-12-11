@@ -367,8 +367,15 @@ accelerator: the target answers `Busy` by default, and the GPU runtime is not in
   an old echo cannot be replayed. A target that has not read the current window yet stays silent for a few seconds at
   each window boundary. The prober reports its own round-trip, so latency is weighted by the prober's witness
   reliability (M6) only.
-- Probe history grows with the number of (window, prober, target) triples while the population grows; the model keeps
-  every probe observation in memory. Decay makes old ones negligible: a bound on memory is still to be designed.
+- **Model memory (separate lot).** The model keeps every observation (jobs and probes) in memory, and the learners
+  read the whole raw history each epoch (`population::learn`, `transfer`, `integrity`). Probes grow this as N² pairs per
+  epoch. Bounding probes alone would be inconsistent with jobs, so the fix is one lot for the model:
+  - newcomer prior: per-key sums of the first epoch, aggregated (exact);
+  - pair correlation: per-pair n, Σ, Σ² (exact);
+  - half-life: predictive likelihood needs the raw rows of the learning window, so the window must be chosen (a decision
+    to make; a fixed length would be a hardcoded value);
+  - dimension transfer and integrity (EM): to be read and rewritten the same way;
+  - beliefs must be checked against test vectors before and after.
 - Canaries injected by someone other than the requester (funded by the network).
 - The canary plan lives only on the requester's device: a lost browser loses the reveal.
 - Epoch length, and the exact sufficient statistics stored per node in the ledger snapshot.
