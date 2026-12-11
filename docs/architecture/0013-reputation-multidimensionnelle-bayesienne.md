@@ -362,9 +362,11 @@ accelerator: the target answers `Busy` by default, and the GPU runtime is not in
 
 # Open points
 
-- Probe echoes: the target signs any challenge of a prober that is not itself. It cannot be forced to echo a
-  challenge of another pair, but it does not check the window of the slot hash. The prober reports its own round-trip,
-  so latency is weighted by the prober's witness reliability (M6) only.
+- Probe echoes: the target answers an echo, a bulk or a product only for the current window: `(window, slot hash)` must
+  equal the target's own window seed, read from the chain (no RPC on the answer path). An old challenge is refused, so
+  an old echo cannot be replayed. A target that has not read the current window yet stays silent for a few seconds at
+  each window boundary. The prober reports its own round-trip, so latency is weighted by the prober's witness
+  reliability (M6) only.
 - Probe history grows with the number of (window, prober, target) triples while the population grows; the model keeps
   every probe observation in memory. Decay makes old ones negligible: a bound on memory is still to be designed.
 - Canaries injected by someone other than the requester (funded by the network).
