@@ -8,69 +8,26 @@ on:
     branches: [dev, main]
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 # Channel of the desktop builds: the development builds look for updates on the development site (VPN) and
 # every five minutes; production builds on the public site every six hours.
 env:
+  RUSTUP_TOOLCHAIN: 1.99.1
+  SIL_DISTRIBUTION_COMMIT: ${{ github.sha }}
   SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  governance-qualification:
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/governance.yml
+    secrets: inherit
   tests:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          submodules: recursive
-          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
-      - name: Access to private dependencies (cargo)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.COMPONENTS_READ_TOKEN }}
-        run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          targets: wasm32-wasip1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: |
-            network
-            chain/node
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version-file: services/api/go.mod
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-      - name: Network - wasm test engines, format, clippy, tests
-        working-directory: network
-        run: |
-          cargo build -p sil-raytracer --bin sil-raytracer-block --target wasm32-wasip1 --release
-          cargo build -p sil-wl-render --bin sil-render-reference --target wasm32-wasip1
-          cargo fmt --all --check
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace
-          cargo test -p sil-node idle_cost -- --ignored
-      - name: API - vet, format, tests
-        working-directory: services/api
-        run: |
-          test -z "$(gofmt -l .)"
-          go vet ./...
-          go test -race ./...
-      - name: Site - typecheck and tests
-        working-directory: apps/web
-        run: |
-          npm ci
-          npm run typecheck
-          npm test
-      - name: Chain - check each crate
-        working-directory: chain
-        run: |
-          for c in adapter devnet-job e2e node program; do
-            cargo check --manifest-path "$c/Cargo.toml"
-          done
+    uses: ./.github/workflows/tests.yml
+    secrets: inherit
 
   linux-binaries:
     needs: [tests]
@@ -80,6 +37,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_keys.py --github-output --lookup bin-linux
       - name: Access to private dependencies (cargo)
         shell: bash
         env:
@@ -87,6 +51,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -98,6 +63,7 @@ jobs:
           go-version-file: services/api/go.mod
       - name: Node (chain/node)
         run: |
+          export SIL_BUILD_COMMIT="$(git -C network rev-parse HEAD)"
           cd chain/node && cargo build --release
           mkdir -p ../../dist/linux-amd64
           cp target/release/silicium-node ../../dist/linux-amd64/
@@ -124,11 +90,24 @@ jobs:
         working-directory: services/api
         run: |
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../../dist/linux-amd64/silicium-api ./cmd/silicium-api
+      - name: Record the packaged app version
+        run: node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version" > dist/linux-amd64/app-version
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-linux-amd64
           path: dist/linux-amd64/
           retention-days: 7
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.bin-linux != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-bin-linux-${{ steps.reuse.outputs.bin-linux }}
 
   windows-binaries:
     needs: [tests]
@@ -138,6 +117,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/ci_keys.py --github-output --lookup bin-windows
       - name: Access to private dependencies (cargo)
         shell: bash
         env:
@@ -145,6 +131,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: 1.99.1
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -183,6 +170,17 @@ jobs:
           name: dist-windows-amd64
           path: dist/windows-amd64/
           retention-days: 7
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.bin-windows != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-bin-windows-${{ steps.reuse.outputs.bin-windows }}
 
   linux-packages:
     needs: [linux-binaries]
@@ -192,6 +190,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_keys.py --github-output --lookup pkg-linux
       - name: Access to private dependencies (cargo)
         shell: bash
         env:
@@ -202,6 +207,8 @@ jobs:
           name: dist-linux-amd64
           path: dist/linux-amd64
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -212,11 +219,14 @@ jobs:
       - name: Packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm rsync createrepo-c apt-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm cpio libarchive-tools zstd rsync createrepo-c apt-utils
           chmod +x dist/linux-amd64/silicium-node dist/linux-amd64/silicium-api dist/linux-amd64/sil-raytracer-block dist/linux-amd64/sil-sandbox-launch
       - name: AppImage, deb, rpm
-        run: bash infra/release/build-linux-desktop.sh
+        env:
+          PKG_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+        run: bash infra/release/build-linux-desktop.sh "$PKG_CHANNEL"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main'
         with:
           name: packages-linux
           path: |
@@ -225,18 +235,28 @@ jobs:
             apps/web/public/downloads/*.rpm
             apps/web/public/downloads/app-linux.json
           retention-days: 30
-      # Dev : paquets « silicium-dev » (dist/linux-dev), construits après le prod et envoyés à part.
-      - name: AppImage, deb, rpm (dev)
-        if: github.ref != 'refs/heads/main'
-        run: bash infra/release/build-linux-desktop.sh dev
+      # Dev : paquets « silicium-dev » isolés (dist/linux-dev), publiés à la place de la prod sur la branche dev.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref != 'refs/heads/main'
         with:
-          name: packages-linux-dev
+          name: packages-linux
           path: |
+            dist/linux-dev/*.AppImage
             dist/linux-dev/*.deb
             dist/linux-dev/*.rpm
+            dist/linux-dev/app-linux.json
           retention-days: 30
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.pkg-linux != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-pkg-linux-${{ steps.reuse.outputs.pkg-linux }}
 
   windows-installer:
     needs: [windows-binaries, linux-binaries]
@@ -247,6 +267,13 @@ jobs:
         with:
           submodules: recursive
           token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Reuse keys (measure only, nothing is skipped)
+        id: reuse
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/ci_keys.py --github-output --lookup pkg-windows
       - name: Access to private dependencies (cargo)
         shell: bash
         env:
@@ -261,6 +288,8 @@ jobs:
           name: dist-linux-amd64
           path: dist/linux-amd64
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -289,6 +318,7 @@ jobs:
         shell: pwsh
         env:
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
           cd apps/web; npm ci
           cd ../desktop; npm ci
@@ -297,6 +327,7 @@ jobs:
         shell: pwsh
         env:
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
           cd apps/web
           node scripts/copy-node-bundle.mjs
@@ -310,6 +341,17 @@ jobs:
             apps/web/public/downloads/app.json
             apps/web/public/downloads/silicium-school-certificate.cer
           retention-days: 30
+      - name: Verdict marker of this run (measure only)
+        if: steps.reuse.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: mkdir -p .ci-verdict && echo "${{ github.run_id }}" > .ci-verdict/run
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.reuse.outputs.pkg-windows != ''
+        continue-on-error: true
+        with:
+          path: .ci-verdict
+          key: verdict-pkg-windows-${{ steps.reuse.outputs.pkg-windows }}
 
   # DNF and APT repositories: keeps the repository already on the server, adds the new packages, signs the
   # metadata and an update manifest with the release key, then publishes. Development and production are separate.
@@ -353,18 +395,10 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
         run: |
-          version=$(ls packages | grep -oE 'Silicium_[0-9.]+' | head -1 | sed 's/Silicium_//')
-          echo "version: $version"
+          version=$(python3 -c 'import json; print(json.load(open("packages/app-linux.json"))["version"])')
+          echo "version: $version ($SIL_ENV)"
           bash infra/release/publish-update-manifest.sh "$version" "$SIL_ENV" "$RUNNER_TEMP/update" packages packages-win
           echo "UPDATE_DIR=$RUNNER_TEMP/update" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: github.ref != 'refs/heads/main'
-        with:
-          name: packages-linux-dev
-          path: packages-dev
-      - name: Dev packages into the repositories (deb, rpm only)
-        if: github.ref != 'refs/heads/main'
-        run: find packages-dev -maxdepth 1 \( -name '*.deb' -o -name '*.rpm' \) -exec cp -f {} packages/ \;
       - name: Publish repositories
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -416,6 +450,11 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Site
         working-directory: apps/web
+        env:
+          SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          SIL_RELEASE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          VITE_SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+          VITE_DESKTOP_SCHEME: ${{ github.ref == 'refs/heads/main' && 'silicium' || 'silicium-dev' }}
         run: |
           npm ci
           node scripts/copy-node-bundle.mjs
@@ -427,7 +466,8 @@ jobs:
           retention-days: 30
 
   deploy:
-    needs: [site, linux-binaries, repos]
+    needs: [site, linux-binaries, repos, governance-qualification]
+    if: ${{ always() && needs.site.result == 'success' && needs.linux-binaries.result == 'success' && needs.repos.result == 'success' && (github.ref != 'refs/heads/dev' || needs.governance-qualification.result == 'success') }}
     runs-on: ubuntu-24.04
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
     steps:
@@ -454,7 +494,8 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           SIL_ENV: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
-        run: bash infra/vps/deploy.sh "$DEPLOY_HOST"
+        run: |
+          bash infra/vps/deploy.sh "$DEPLOY_HOST"
       - name: Site
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -489,7 +530,7 @@ jobs:
           # No checkout in this job: gh must be told the repository (it otherwise looks for a git checkout).
           GH_REPO: ${{ github.repository }}
         run: |
-          version=$(ls release | grep -oE 'Silicium_[0-9.]+' | head -1 | sed 's/Silicium_//')
+          version=$(python3 -c 'import json; print(json.load(open("release/app-linux.json"))["version"])')
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then echo "release $tag already exists"; exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Silicium $version" \

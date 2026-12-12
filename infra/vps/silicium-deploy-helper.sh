@@ -27,8 +27,9 @@ action="${2:-}"
 arg="${3:-}"
 
 case "$env_name" in
-  prod) sfx=""; base="https://siliciumlabs.org"; ca="" ;;
-  dev) sfx="-dev"; base="https://10.77.0.1:8443"
+  prod) sfx=""; base="https://siliciumlabs.org"; ca=""; le_cert="" ;;
+  dev) sfx="-dev"; base="https://dev.siliciumlabs.org"
+       le_cert="/etc/caddy/certs/dev.siliciumlabs.org/fullchain.pem"
        ca=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt ;;
   *) usage ;;
 esac
@@ -77,6 +78,9 @@ case "$action" in
     ;;
   web)
     install -d -m 0755 "$web"
+    # Purge old hashed assets and previous release installers (`downloads/`), leaving `download/`
+    # (APT/DNF repos, models, updates) untouched.
+    rm -rf "$web/downloads" "$web/assets"
     # Modes et propriétaires du dossier de travail du CI ne doivent pas remplacer ceux du serveur (un dossier
     # 0700 cassait le téléchargement).
     tar -C "$web" --no-same-owner --no-same-permissions -xf -
@@ -84,8 +88,21 @@ case "$action" in
     ;;
   repos)
     install -d -o root -g root -m 0755 "$download"
+    # Replace repository metadata and update manifests cleanly so deleted/filtered packages disappear.
+    rm -rf "$download/dnf/repodata" "$download/apt/dists" "$download/update"
+    rm -f "$download/silicium-prod.repo"
+    if [[ "$env_name" == "dev" ]]; then
+      rm -f "$download/silicium.repo"
+      find "$download/dnf/Packages" -maxdepth 1 -type f -name '*.rpm' ! -name 'silicium-dev-*' -delete 2>/dev/null || true
+      rm -rf "$download/apt/pool/main/s/silicium"
+    else
+      rm -f "$download/silicium-dev.repo"
+      find "$download/dnf/Packages" -maxdepth 1 -type f -name 'silicium-dev-*' -delete 2>/dev/null || true
+      rm -rf "$download/apt/pool/main/s/silicium-dev"
+    fi
     tar -C "$download" --no-same-owner --no-same-permissions -xf -
-    echo "ok dépôts $env_name (rien supprimé)"
+    chmod -R a+rX "$download"
+    echo "ok dépôts $env_name"
     ;;
   repos-get)
     install -d -m 0755 "$download"
@@ -93,10 +110,18 @@ case "$action" in
     ;;
   probe)
     [[ "$arg" =~ ^/[A-Za-z0-9._/-]*$ ]] || { echo "chemin refusé : $arg" >&2; exit 2; }
-    if [[ -n "$ca" ]]; then
-      curl -fsS --max-time 20 --cacert "$ca" "$base$arg" > /dev/null
+    resolve_args=()
+    if [[ "$env_name" == "dev" ]]; then
+      resolve_args=(--resolve "dev.siliciumlabs.org:443:10.77.0.1")
+    fi
+    if [[ -n "$le_cert" && -s "$le_cert" ]]; then
+      curl -fsS --max-time 20 "${resolve_args[@]}" "$base$arg" > /dev/null
+    elif curl -fsS --max-time 20 "${resolve_args[@]}" "$base$arg" > /dev/null 2>/dev/null; then
+      :
+    elif [[ -n "$ca" && -s "$ca" ]]; then
+      curl -fsS --max-time 20 "${resolve_args[@]}" --cacert "$ca" "$base$arg" > /dev/null
     else
-      curl -fsS --max-time 20 "$base$arg" > /dev/null
+      curl -fsS --max-time 20 "${resolve_args[@]}" "$base$arg" > /dev/null
     fi
     echo "ok $base$arg"
     ;;
