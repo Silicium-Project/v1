@@ -19,7 +19,7 @@ components are separate repositories, pinned here as git submodules.
 | `chain/` | `v1-chain` | private | Solana program, chain adapter, devnet tooling (one Cargo workspace per crate) |
 | `infra/` | this repository | public | Packaging script, VPS deploy and backup scripts, systemd units |
 | `tools/` | this repository | public | Runtime fetch script (ONNX Runtime) |
-| `docs/architecture/` | this repository | public | Architecture decision records (ADR) |
+| `docs/` | this repository | public | [Documentation](docs/README.md): users, security, operations, decisions |
 
 `components.lock.json` lists the exact commit of each component. A component change reaches dev or
 production only when its pin is updated in this repository.
@@ -92,7 +92,7 @@ Until then, the install page points users to an outdated repository.
 ## Language
 
 All documentation is in English: READMEs, ADRs, design comments and commit messages. The ADRs in
-`docs/architecture/` (0001 to 0014) are currently in French and need translation.
+Technical documentation is in `docs/`.
 
 ## Linting
 

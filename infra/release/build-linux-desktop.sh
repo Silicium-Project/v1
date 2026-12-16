@@ -10,7 +10,7 @@
 #
 # Prérequis (une fois) : node 22+ et npm dans le PATH, cargo (rustup), rsync, python3, rpmbuild, et les
 # paquets de développement Tauri (libwebkit2gtk-4.1-dev, libayatana-appindicator3-dev, librsvg2-dev,
-# patchelf). Les binaires Linux doivent être dans dist/linux-amd64/ (voir docs/technical/deployment.md).
+# patchelf). Les binaires Linux doivent être dans dist/linux-amd64/ (voir docs/operations/deployment.md).
 # rpmbuild sans installation système : exporter RPM_CONFIGDIR vers le dossier des macros rpm.
 #
 # Le build se fait dans une copie du dépôt sur le système de fichiers Linux ($SIL_BUILD_DIR), pour

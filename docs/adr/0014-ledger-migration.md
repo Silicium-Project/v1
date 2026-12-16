@@ -18,7 +18,7 @@ versions. No decoder for an old version is kept.
    explicit authority. An event rewritten without its signature is no longer a proof.
 2. **Rules change between versions.** An anchored claim (1.8) has no meaning under the rules of 1.7: freshness is judged
    at publication, not on re-reading.
-3. **No automatic migration at start-up** (rule of `docs/technical/backup.md`, point 3).
+3. **No automatic migration at start-up** (rule of `docs/operations/backup.md`, point 3).
 4. **Verified backup before any migration** (existing protocol, `infra/vps/backup.sh`).
 
 ## Options

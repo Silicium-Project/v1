@@ -1,4 +1,4 @@
-# ADR 0015 — One batch workload with operators
+# ADR 0017 — One batch workload with operators
 
 **Status**: accepted (validated by the maintainer). Implementation follows the plan below.
 
