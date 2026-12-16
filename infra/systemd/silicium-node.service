@@ -1,6 +1,6 @@
 [Unit]
 Description=Silicium node (testnet)
-Documentation=https://github.com/Silicium-Project/v1/blob/main/docs/technical/deployment.md
+Documentation=https://github.com/Silicium-Project/v1/blob/main/docs/operations/deployment.md
 After=network-online.target
 Wants=network-online.target
 
