@@ -33,7 +33,7 @@ PRIVATE_RPC_URL = "http://10.77.0.3:18891"
 RPC_URL = os.environ.get("SIL_LAB_RPC_URL", PRIVATE_RPC_URL)
 PROGRAM_ID = "5nvVoget71j65HtMZmfVJjnwSePDtrG5hzAPpjMbrMkx"
 RELAY_URL = "https://dev.siliciumlabs.org"
-BOOTSTRAP = "/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4"
+BOOTSTRAP = "/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWEteGVottPEsWvMza7F7CqiyMsqTRsVnrKm1BTFa8kpvQ"
 OBSERVABILITY_URL = "http://10.77.0.3:18089"
 PEER_RE = re.compile(r"12D3KooW[1-9A-HJ-NP-Za-km-z]+")
 
