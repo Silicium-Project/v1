@@ -18,7 +18,7 @@ STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
 run('network','create','--subnet','172.29.0.0/24','--label','silicium.lab=nat','sil-nat-wan')
 relay_data=STATE/'relay'
 relay_data.mkdir(mode=0o700)
-(relay_data/'node.toml').write_text('data_dir = "/data"\n[network]\nnetwork_id = "dev"\nlisten = ["/ip4/0.0.0.0/tcp/4011", "/ip4/0.0.0.0/udp/4011/quic-v1"]\nexternal_addresses = ["/ip4/172.29.0.2/tcp/4011", "/ip4/172.29.0.2/udp/4011/quic-v1"]\nrelay_server = true\nenable_mdns = false\nupnp = false\nbootstrap = ["/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWC7oVKdj3QS8ckTfA8f62MR8TyadDLMSXGnUHFMRowLn4"]\n' + CHAIN_TEXT)
+(relay_data/'node.toml').write_text('data_dir = "/data"\n[network]\nnetwork_id = "dev"\nlisten = ["/ip4/0.0.0.0/tcp/4011", "/ip4/0.0.0.0/udp/4011/quic-v1"]\nexternal_addresses = ["/ip4/172.29.0.2/tcp/4011", "/ip4/172.29.0.2/udp/4011/quic-v1"]\nrelay_server = true\nenable_mdns = false\nupnp = false\nbootstrap = ["/ip4/213.32.68.67/tcp/4002/p2p/12D3KooWEteGVottPEsWvMza7F7CqiyMsqTRsVnrKm1BTFa8kpvQ"]\n' + CHAIN_TEXT)
 run('run','-d','--name','sil-nat-relay','--label','silicium.lab=nat','--user=0','--stop-signal=SIGINT','--network','sil-nat-wan:ip=172.29.0.2','--add-host','dev.siliciumlabs.org:10.77.0.1','--add-host',f'api.devnet.solana.com:{RPC_IPV4}','--memory=192m','--cpus=0.25','--pids-limit=128','-v',f'{relay_data}:/data:Z','-e',f'SIL_APP_VERSION={VERSION}','-e','SIL_OBSERVABILITY_URL=http://10.77.0.3:18089',IMAGE)
 for attempt in range(240):
     logs=subprocess.check_output(['podman','logs','sil-nat-relay'],stderr=subprocess.STDOUT,text=True)
