@@ -106,4 +106,4 @@ Never commit a key, a seed (`node.seed`), a token, a signing certificate or an `
 
 ## License
 
-MIT, as declared in the Rust workspace manifests.
+MIT: see [LICENSE](LICENSE). The Rust workspace manifests declare the same license.
