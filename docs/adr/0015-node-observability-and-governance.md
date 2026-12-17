@@ -2,6 +2,10 @@
 
 Milestone: https://github.com/Silicium-Project/v1/milestone/1
 
+**Status**: implemented on `dev` as of 2026-12-17: the signed batch collector and the governance stream are in `v1-api`,
+the reports in `v1-network`, the `/gouvernance` page in `v1-web`. The milestone stays open: see the end of this
+page for the criteria not yet executed.
+
 ## Goal
 
 From `/gouvernance`, connect nodes, their links and their resources to the timeline of a job,
