@@ -1,5 +1,8 @@
 # Contributing
 
+Questions before you start, or a contribution you are not sure fits: write to siliciumlab.project@gmail.com, or open an
+issue.
+
 ## Roles
 
 The **integrators** (GitHub team `Silicium-Project/integrators`) validate every change that reaches
