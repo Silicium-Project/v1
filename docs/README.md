@@ -18,6 +18,7 @@
 - [Website and desktop application](technical/web-and-desktop.md)
 - [Workloads](technical/workloads.md)
 - [Tests and CI](technical/testing.md)
+- [Regressions caught by CI](technical/ci-regressions.md)
 
 ## Security
 
