@@ -104,6 +104,11 @@ TypeScript type checking and the test suites. No Markdown linter is set up.
 Report vulnerabilities to the maintainers in private. Do not open a public issue.
 Never commit a key, a seed (`node.seed`), a token, a signing certificate or an `.env` file.
 
+## Contact
+
+Questions, partnerships, press and anything that is not a vulnerability: siliciumlab.project@gmail.com.
+Vulnerabilities: see [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT: see [LICENSE](LICENSE). The Rust workspace manifests declare the same license.

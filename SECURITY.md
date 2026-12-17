@@ -10,6 +10,9 @@ is a pre-release used for testing: a report about it is welcome, but it is not a
 **Do not open a public issue.** Report it privately through GitHub:
 <https://github.com/Silicium-Project/v1/security/advisories/new>
 
+If you cannot use GitHub, write to siliciumlab.project@gmail.com and say it is a security report. Do not put the details of a
+vulnerability in a public message.
+
 This repository is the entry point for the whole project, including the components that are still in
 private repositories. Please include:
 
