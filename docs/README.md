@@ -31,8 +31,7 @@
 
 - [Deployment](operations/deployment.md)
 - [Backup and restore](operations/backup.md)
-- [Development domain migration](operations/dev-domain-migration.md)
-- [Governance live paths](operations/governance-live-paths.md)
+- [Governance graph, task paths and lab](operations/governance-live-paths.md)
 
 ## Decisions
 
