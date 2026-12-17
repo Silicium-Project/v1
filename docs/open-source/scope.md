@@ -22,8 +22,9 @@ already says the network repository is "private (public later)".
 
 Reasons (to confirm):
 
-- **The protocol is still moving.** The reputation model (ADR 0013) is only partly implemented, and ADR 0010, 0011
-  and 0014 are decided or proposed but not built. An outside contribution would land on code that changes weekly.
+- **The protocol is still moving.** The reputation model (ADR 0013) is merged in the network and chain
+  repositories but not finished, and the ledger migration (ADR 0014) is only proposed. An outside contribution
+  would land on code that changes weekly.
 - **It is security and money sensitive.** Verification, penalties, settlement and the Solana program decide who is
   paid. It runs on devnet today; a mistake accepted from outside has a higher cost than in a normal library.
 - **We cannot review outside work yet.** The team is three people. The rule "every PR is approved by another

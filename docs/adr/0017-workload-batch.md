@@ -1,6 +1,7 @@
 # ADR 0017 — One batch workload with operators
 
-**Status**: accepted (validated by the maintainer). Implementation follows the plan below.
+**Status**: accepted (validated by the maintainer) and largely implemented on `dev` as of 2026-12-17. Steps 2 and 4
+of the plan are done; steps 1 and 3 are partly done. See "State of the code".
 
 ## Context
 
@@ -72,3 +73,17 @@ they show only the operators the connected network version supports.
 3. Website: shared submission component driven by the parameter schema; one page per operator; catalogue by
    category.
 4. Release: old workload ids stay accepted for existing jobs; new submissions use `batch`.
+
+## State of the code (2026-12-17)
+
+Checked against `v1-network` `fbb62a3` and the `v1-web` branch `dev`.
+
+1. **Specification**: the operators are declared as `batch/<operator>` workloads and generated into
+   `sil-workload-spec` (`BATCH_RESIZE`, `BATCH_EMBED`, `BATCH_PDF_TEXT`, `BATCH_CLASSIFY`). Not done: test vectors for
+   `batch` in `contracts/vectors` (only `canary.json`, `escrow-open.hex` and `job-published.json` are there).
+2. **Operators**: `resize` and `embed` are ported. Two more operators exist beyond this ADR: `pdf-text` (WASM, ADR
+   0011) and `classify`.
+3. **Website**: the catalogue is built on `batch/*` and a shared batch input component exists. A page per operator
+   and the catalogue grouped by category are not verified.
+4. **Release**: new submissions on the site use the `batch/*` identifiers; the old identifiers are closed to new
+   submissions.

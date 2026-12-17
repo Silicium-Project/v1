@@ -1,6 +1,8 @@
 # ADR 0011 — Analysing untrusted files in WASM on Windows
 
-**Status**: decided, not implemented.
+**Status**: implemented in the node, on `dev` as of 2026-12-17, with a larger scope than decided: the whole
+rendering and the PDF parsing run in WASM, not only the parsing. The desktop app bundles both `.wasm` modules
+(`v1-desktop` `tauri.conf.json` resources). See "State of the code".
 
 ## Context
 
@@ -26,7 +28,21 @@ confined to the module.
 - Cost: WASM rendering is slower than native. Result parity is a condition, not speed.
 - Rendering itself can stay native if only parsing is isolated; to be decided from measurements.
 
-## Open points
+## State of the code (2026-12-17)
 
-- List of workloads whose parsing moves to WASM (`rendu/raytracer`, `image/batch`).
-- Chosen WASM engine and memory and time limits.
+Checked against `v1-network` `fbb62a3`, the revision pinned by `dev`.
+
+- `sil-render-wasm` runs the render engine as a WASI preview 1 module under wasmtime: no network, no file system, no
+  environment, bounded memory (256 MiB per instance in the node), a wall-clock limit per block (interrupted by
+  epoch) and a bounded output. Isolation is the same on Windows, Linux and macOS. Tests cover the missing network,
+  a write attempt, the memory limit, runaway output, a slow engine, and pixel-exact parity with the native render
+  (`tests/raytracer_parity.rs`, `tests/wasm_engine.rs`).
+- In `sil-node`, an engine configured with a `.wasm` file is registered through `WasmRenderer`. A native engine is
+  offered only on Linux (landlock); elsewhere the node refuses to offer native rendering.
+- PDF text extraction (`batch/pdf-text`) runs in WASM too (`sil-pdf-block.wasm` through `sil-wl-pdf`); without the
+  module the node does not offer it.
+
+## Former open points, as settled in the code
+
+- Workloads moved to WASM: rendering and PDF text. The other workloads were not examined for this update.
+- Engine: wasmtime with WASI preview 1.
