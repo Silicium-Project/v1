@@ -24,7 +24,7 @@
     "services/api": {
       "repository": "Silicium-Project/v1-api",
       "path": "services/api",
-      "commit": "bb97d6f910b60d7223d54397dfddbd4c28271748",
+      "commit": "d4f71077b81513e47db9ddfd28bcf0dbf7c7c34d",
       "visibility": "private"
     },
     "chain": {
