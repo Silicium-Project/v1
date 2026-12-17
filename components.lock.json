@@ -30,7 +30,7 @@
     "chain": {
       "repository": "Silicium-Project/v1-chain",
       "path": "chain",
-      "commit": "514f37603c13883dac9f9f7147057680b4001a14",
+      "commit": "745bbbba3bf2c785af7fff6bcbdd06aa22c90e3d",
       "visibility": "private"
     }
   }
