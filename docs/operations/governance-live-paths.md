@@ -37,58 +37,6 @@ Old reports do not contain the intermediate peer lost by the old instrumentation
 afterwards. Losses, a truncated window and missing references are shown. The graph bounds the number of
 drawn flows, while timeline and export keep the other loaded observations.
 
-## Qualification performed
-
-- Web: 353 unit tests, TypeScript check, build and 12 Playwright tests on a real local collector with
-  SQLite and signed reports; success, failure, filtering, export, replay, keyboard and accessibility.
-- API: full Go suite with the race detector and go vet; resumption, retention, cursor limits, access
-  refusal and an HTTP/2 stream kept after an idle period.
-- Network: 55 sil-net tests and 119 sil-node tests; four initially ignored tests, among which the two
-  collector tests were run explicitly and passed.
-- Real local path: three libp2p nodes, a simulated FakeChain without Solana payment; one task with
-  publication, claim, computation, submit, verification and finalization. A further check verifies that
-  downloads are attributed to their task, fragment and attempt. The browser rebuilds 64 steps and 21 hops
-  with no missing reference for that sample.
-- Lab: eight nodes and their relay updated with the clean image `localhost/silicium-node:dev-flow2`,
-  keeping volumes and distinct NATs. This does not update other installations.
-
-Traces and screenshots are in the qualification checkout `v1-governance-followup/outputs/qualification/flow-*`.
-Synthetic fixtures are limited to localhost; they are not injected into the dev collector.
-
-## Dev delivery
-
-The components were proposed in `v1-web#2`, `v1-api#1` and `v1-network#3` (the last one depends on the
-DCUtR branch of `v1-network#2`).
-
-The `governance` workflow can be run with the input `deploy_dev=true` after the component pointers are
-published. Deployment depends on the functional and multinode qualifications; it targets only API and web
-in the development environment. It keeps installers and repositories on the server, backs up API and web,
-then checks private HTTPS, VPN access without a token and SSE flush through Caddy. An error triggers a
-restore. Binaries of other nodes are updated separately.
-
-## Responsiveness of the live view
-
-The live view asks for and keeps the latest 200 reports; the inventory keeps the other nodes, silent ones
-included. The cap is signalled and no collector report is deleted. Period selections and task searches
-keep the historical window up to 2 000 reports, with a truncation warning. The stream resumes from the
-same cursor whatever the initial size.
-
-Reports are immutable on the interface side (shallow reactivity), JSON details are generated only when
-opened and paths computed only after a task is selected. Received events are not reprocessed when the live
-clock advances.
-
-Local Playwright measure on the same real sample of 360 reports and 11 nodes: display 1125 → 360 ms,
-browser work over ten seconds 1.39 → 0.28 s, JS heap 33.9 → 9.7 MB; initial JSON 7.55 → 4.28 MB. A single
-local measure, not representative of VPN latency; captures and measures are in
-`outputs/qualification/governance-*-local.json` of the qualification checkout.
-
-Check of the dev site after deployment (workflow 46711577887): stream connected, incremental reception
-without full polling, 11 nodes, no token and no JavaScript error. As the local VPN had no address at that
-time, the check went through an SSH tunnel to the private address of the VPS with valid TLS; it does not
-qualify the VPN connectivity of the laptop. On this real path, browser work went from 1.13 to 0.53 s and
-the JS heap from 45.6 to 11.6 MB. Opening times of 1.3 and 1.5 s include different transfers and caches
-and are not a controlled measure of start-up.
-
 ## Lab management
 
 The user service and the `sil-nat-lab start|stop|status|scale N` commands are described in
