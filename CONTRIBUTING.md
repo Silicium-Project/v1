@@ -8,9 +8,14 @@ single gate for dev and production. Joining or leaving the team is how validatio
 
 - Nobody pushes to `dev` or `main` directly, integrators included: every change goes through a pull
   request and green CI.
-- A pull request from a non-integrator needs one integrator's approval: the "Claude Approvals" check
-  (`.claude/approvals.yml`) and `.github/CODEOWNERS`.
-- An integrator merges their own pull requests after CI, without a second review.
+- Every pull request, whoever wrote it, is approved by a team member **other than its author** before it
+  merges. The reviewer leaves comments on what they checked or asked to change: approving without a
+  single comment is not a review.
+- The "Claude Approvals" check (`.claude/approvals.yml`) and automated reviews are advisory. They do not
+  replace the review by another member.
+- The author merges after that approval and green CI.
+- A review that led to a change before merging is kept in the pull request history: it is evidence of
+  how the project is reviewed.
 - Only an integrator promotes `dev` to `main` (production) and tags the release.
 - Review target: within one working day.
 
