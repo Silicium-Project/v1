@@ -7,6 +7,12 @@ on:
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:
+  # Premier relevé avant que ce workflow soit sur la branche par défaut (la planification et le
+  # lancement manuel n'y sont possibles qu'ensuite). À retirer une fois le relevé fait.
+  pull_request:
+    paths:
+      - '.github/workflows/coverage.yml'
+      - 'tools/coverage/**'
 permissions:
   contents: read
 env:
