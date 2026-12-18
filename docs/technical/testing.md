@@ -3,7 +3,7 @@
 | Component | Commands |
 |---|---|
 | `v1-network` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny`, `python tools/check_size.py .` (300 lines per file) |
-| `v1-chain` | `cargo check` in `adapter`, `devnet-job`, `e2e`, `node`, `program` |
+| `v1-chain` | `cargo check` and `cargo test` in `adapter`, `devnet-job`, `e2e`, `node`, `program` (the program tests run on the host, without a validator) |
 | `v1-api` | `gofmt -l .`, `go vet ./...`, `go test -race ./...` |
 | `v1-web` | type check, `npm test`, build, end-to-end tests on Chromium and WebKit |
 | `v1` | `python3 tools/check-components-lock.py`, infrastructure tests under `infra/`, `functional` and `multinode` (real nodes, cross-language) |
@@ -25,6 +25,31 @@ them on Linux.
 `v1/.github/workflows/tests.yml` runs the component suites on the pinned commits before a release.
 
 Tests that depend on timing are marked `#[ignore]` and run alone in CI.
+
+## Coverage and critical path
+
+Coverage is measured by the `coverage` workflow (weekly and on demand; it is too slow for every pull
+request) with `cargo llvm-cov` (Rust), `go test -coverprofile` (API) and `vitest --coverage` (site).
+`tools/coverage/report.py` reads the reports, ignores test files, and prints the share of lines of the
+whole component and of its **critical path** against `tools/coverage/policy.json`.
+
+The critical path is the code where a bug costs money or breaks a guarantee of the protocol:
+
+| Component | Critical path |
+|---|---|
+| `v1-network` | the ledger and its storage, settlement, the on-chain rules and the reputation (`sil-ledger`, `sil-ledger-store`, `sil-settlement`, `sil-chain-core`, `sil-reputation`, `sil-bayes`), cryptography and encoding (`sil-crypto`, `sil-codec`, `sil-attest`), the peer network and the node (`sil-net`, `sil-node`) |
+| `v1-chain` | the whole escrow program (`program/src`) |
+| `v1-api` | the HTTP server, jobs, authentication, wallet, devices, pricing policy, node client and the store |
+| `v1-web` | signing, the calls to the chain and to the API, the workloads |
+
+Two numbers per component: a **target** (80 % of the critical path, 60 % overall) that we aim at, and
+a **floor** just under the measured value, below which the workflow fails. A floor is raised when the
+coverage rises and never lowered without a line in the pull request that says why. Coverage counts
+lines run, not behaviours checked: a test that fails when the code is broken matters more than the
+percentage (the program tests were each checked by breaking the program on purpose).
+
+A test must not slow the pull request check down: host-side tests, no network, no real clock. The
+whole escrow program suite runs in under a second.
 
 ## Rules (draft, to be validated by the team)
 
