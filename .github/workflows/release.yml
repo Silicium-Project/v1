@@ -6,6 +6,7 @@ name: release
 on:
   push:
     branches: [dev, main]
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 permissions:
   actions: read

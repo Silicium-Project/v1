@@ -4,10 +4,17 @@
 name: tests
 on:
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_call:
 permissions:
   actions: read
   contents: read
+# Un nouveau commit sur une PR annule le run précédent de cette PR. Les autres événements (push, appel depuis
+# release.yml) ont un groupe unique par run : ils ne s'annulent ni ne se bloquent, et le groupe ne peut pas
+# entrer en collision avec celui de release.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   RUSTUP_TOOLCHAIN: 1.99.1
 jobs:
