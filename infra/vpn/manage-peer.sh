@@ -63,6 +63,13 @@ case "$action" in
     echo "Endpoint = $DEV_PUBLIC_HOST:$WG_PORT"
     echo "AllowedIPs = $WG_HOST_PREFIX.1/32"
     echo "PersistentKeepalive = 25"
+    caddy_cert="/etc/caddy/certs/dev.siliciumlabs.org/fullchain.pem"
+    ca_root="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
+    if [[ ! -s "$caddy_cert" && -s "$ca_root" ]]; then
+      echo ""
+      echo "Certificat CA public du serveur dev ($ca_root, à enregistrer en silicium-dev-ca.crt.pem sur le poste) :"
+      openssl x509 -in "$ca_root" -noout -fingerprint -sha256 || true
+    fi
     ;;
   revoke)
     peer_exists "$name" || { echo "Pair inconnu : $name" >&2; exit 1; }

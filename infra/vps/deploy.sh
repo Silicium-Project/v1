@@ -39,6 +39,21 @@ for unit in silicium-api silicium-node; do
 		"$root/infra/systemd/$unit.service" > "$stage/$unit$suffix.service"
 done
 
+# Stamp the deployed process with the exact packaged app version, when present.
+if [[ -f "$root/dist/linux-amd64/app-version" ]]; then
+  app_version="$(cat "$root/dist/linux-amd64/app-version")"
+  [[ "$app_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid artifact app version" >&2; exit 1; }
+  sed -i "s/^Environment=SIL_APP_VERSION=.*/Environment=SIL_APP_VERSION=$app_version/" "$stage/silicium-node$suffix.service"
+fi
+
+# Development governance reads use the verified VPN source, without an operator bearer.
+if [[ "$env_name" == dev ]]; then
+  printf '\n[Service]\nEnvironment=SIL_OBSERVABILITY_URL=http://127.0.0.1:8081\n' >> "$stage/silicium-node-dev.service"
+  printf '\n[Service]\nEnvironment=SIL_API_NETWORK_ID=dev\nType=notify\nNotifyAccess=main\nWatchdogSec=90\n' >> "$stage/silicium-api-dev.service"
+  printf 'Environment=SIL_API_GOVERNANCE_ACCESS=dev_vpn\n' >> "$stage/silicium-api-dev.service"
+
+fi
+
 # Clé et known_hosts explicites : sous WSL, ~/.ssh n'est pas celui de Windows (aucune clé trouvée,
 # « lost connection »). Variables : SIL_SSH_KEY, SIL_SSH_KNOWN_HOSTS. Sur Windows, utiliser deploy.ps1.
 key="${SIL_SSH_KEY:-$HOME/.ssh/id_ed25519}"

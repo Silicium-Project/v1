@@ -19,7 +19,7 @@ components are separate repositories, pinned here as git submodules.
 | `chain/` | `v1-chain` | private | Solana program, chain adapter, devnet tooling (one Cargo workspace per crate) |
 | `infra/` | this repository | public | Packaging script, VPS deploy and backup scripts, systemd units |
 | `tools/` | this repository | public | Runtime fetch script (ONNX Runtime) |
-| `docs/architecture/` | this repository | public | Architecture decision records (ADR) |
+| `docs/` | this repository | public | [Documentation](docs/README.md): users, security, operations, decisions |
 
 `components.lock.json` lists the exact commit of each component. A component change reaches dev or
 production only when its pin is updated in this repository.
@@ -42,7 +42,7 @@ on its own; see its README.
 | Environment | Site | Node and API |
 |---|---|---|
 | production | https://siliciumlabs.org | `/opt/silicium`; services `silicium-node`, `silicium-api` |
-| development | https://10.77.0.1:8443, WireGuard VPN only (`infra/vpn/`) | `/opt/silicium-dev`; services `silicium-node-dev`, `silicium-api-dev` |
+| development | https://dev.siliciumlabs.org, WireGuard VPN only (`infra/vpn/`) | `/opt/silicium-dev`; services `silicium-node-dev`, `silicium-api-dev` |
 
 Both environments run on the same VPS, with separate paths, services, data directories, ports and
 node identities. The development node does not bootstrap from production.
@@ -92,7 +92,7 @@ Until then, the install page points users to an outdated repository.
 ## Language
 
 All documentation is in English: READMEs, ADRs, design comments and commit messages. The ADRs in
-`docs/architecture/` (0001 to 0014) are currently in French and need translation.
+Technical documentation is in `docs/`.
 
 ## Linting
 
@@ -104,6 +104,11 @@ TypeScript type checking and the test suites. No Markdown linter is set up.
 Report vulnerabilities to the maintainers in private. Do not open a public issue.
 Never commit a key, a seed (`node.seed`), a token, a signing certificate or an `.env` file.
 
+## Contact
+
+Questions, partnerships, press and anything that is not a vulnerability: siliciumlab.project@gmail.com.
+Vulnerabilities: see [SECURITY.md](SECURITY.md).
+
 ## License
 
-MIT, as declared in the Rust workspace manifests.
+MIT: see [LICENSE](LICENSE). The Rust workspace manifests declare the same license.
