@@ -5,6 +5,12 @@ on:
     branches: [main, dev]
 permissions:
   contents: read
+# Un nouveau commit sur une PR annule le run précédent de cette PR. Les autres événements (push, appel depuis
+# release.yml) ont un groupe unique par run : ils ne s'annulent ni ne se bloquent, et le groupe ne peut pas
+# entrer en collision avec celui de release.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   meta:
     runs-on: ubuntu-latest
