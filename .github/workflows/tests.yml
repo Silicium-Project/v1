@@ -92,11 +92,12 @@ jobs:
           npm ci
           npm run typecheck
           npm test
-      - name: Chain - check each crate
+      - name: Chain - check and test each crate
         working-directory: chain
         run: |
           for c in adapter devnet-job e2e node program; do
             cargo check --manifest-path "$c/Cargo.toml"
+            cargo test --manifest-path "$c/Cargo.toml"
           done
       - name: Verdict marker of this run (measure only)
         if: steps.reuse.outcome == 'success'
