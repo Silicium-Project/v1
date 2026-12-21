@@ -23,8 +23,6 @@ the line stays: it is how we choose what to fix first.
 
 | Debt | Why it was left | Cost if it stays | Where |
 |---|---|---|---|
-| The verifier draw seed is the `Submit` id, chosen by the claimant, not a slot hash nobody chooses alone | The rest of ADR 0010 came first | A claimant can try ids until the draw suits them; acceptable on devnet only | ADR 0010 |
-| No migration of the ledger format between versions | Decided (ADR 0014) but not built | A format change forces every node to restart from an empty ledger | ADR 0014 |
 | The test of claims was relaxed: two nodes may compute the same fragment | The stricter property failed under the 2 s propagation delay | Wasted computation; the second result is discarded, nothing is paid twice | [CI regressions](ci-regressions.md) |
 | 12 tests are `#[ignore]` in `v1-network` (timing, real collector, model files) | They depend on time, network or large files | They run only in dedicated jobs or by hand; a regression there is seen late | `v1-network` |
 
@@ -39,10 +37,9 @@ the line stays: it is how we choose what to fix first.
 | The node logs in French, the API in English | History of the code | Harder for outside readers; mixed searches | [Logs](logging.md) |
 | Two API watchdog tests fail on Windows | UNIX datagram sockets do not exist there | Windows developers see red tests | [Tests and CI](testing.md) |
 
-## Product
+## Features with a known gap
 
-| Debt | Why it was left | Cost if it stays | Where |
-|---|---|---|---|
-| Workloads other than rendering and PDF text were not checked for safe parsing of untrusted files | Rendering and PDF came first (ADR 0011) | A crafted input could crash or slow a node | ADR 0011 |
-| `batch` has no shared test vectors | Not done yet | Website, API and node could disagree on the format without a test failing | ADR 0017 |
-| Probes between peers are not run on a multi-node network | Wired with unit tests only | Reputation metrics from probes are unproven | ADR 0013, M1 |
+Unfinished features are tracked in the [roadmap](../open-source/roadmap.md) ("Now", "Built, with a known
+gap" and "Later"), with their ADR: the verifier draw seed (ADR 0010), the ledger migration (ADR 0014), untrusted files outside
+rendering and PDF (ADR 0011), test vectors for `batch` (ADR 0017), probes on a real network (ADR 0013).
+They are not repeated here.

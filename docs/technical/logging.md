@@ -68,9 +68,6 @@ The node logs in French; the API and the observation journal in English. Message
 
 ## Known gaps
 
-- `node.log` in the desktop app is appended to and never rotated: it grows until the user deletes it.
-- The node has no request identifier shared with the API: an API `request` line and the node line it caused
-  are matched by time only.
-- The levels above are a convention read from the code; no test or lint enforces them.
-
-These gaps are also in the [technical debt log](tech-debt.md).
+Log rotation of `node.log`, the request id the API and the node do not share, and the language of the
+messages are in the [technical debt log](tech-debt.md#node-and-dependencies). The levels above are a
+convention read from the code; no test or lint enforces them.
