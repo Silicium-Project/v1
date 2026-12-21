@@ -84,11 +84,5 @@ when `[chain]` is present.
 
 ## Environment variables
 
-The full list, for every component, is in [environment variables](environment-variables.md).
-
-| Variable | Overrides |
-|---|---|
-| `SIL_DATA_DIR` | `data_dir` |
-| `SIL_CONTROL_BIND`, `SIL_CONTROL_PORT`, `SIL_CONTROL_TOKEN_FILE` | `[control]` |
-| `SIL_LOG_LEVEL`, `SIL_LOG_JSON` | `[log]` |
-| `SIL_OBSERVABILITY_URL` | where observability reports are sent |
+`SIL_*` variables override the file: `SIL_DATA_DIR`, `SIL_CONTROL_*`, `SIL_LOG_*`. The list, with the
+variables of every other component, is in [environment variables](environment-variables.md).

@@ -36,25 +36,20 @@ cd v1
 Each submodule is checked out at the commit pinned in `components.lock.json`, which is what development or
 production runs.
 
-## Build and test each component
+## Build each component
 
-Run the commands from the component folder. They are the same as CI ([tests and CI](../technical/testing.md)).
+Run the commands from the component folder.
 
-| Component | Folder | Build | Check before a pull request |
-|---|---|---|---|
-| Network and node (`sil-node`) | `network/` | `cargo build --release` | `python3 tools/check_size.py .`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
-| Node with Solana settlement (`silicium-node`) | `chain/node/` | `cargo build --release` | same `fmt`, `clippy`, `test` with `--manifest-path <crate>/Cargo.toml`, for each of `adapter`, `devnet-job`, `e2e`, `node`, `program` |
-| API | `services/api/` | `go build ./cmd/silicium-api` | `gofmt -l .` (must print nothing), `go vet ./...`, `go test -race ./...` |
-| Website | `apps/web/` | `npm ci`, then `npm run build` | `npm run typecheck`, `npm test` |
-| Desktop app | `apps/desktop/` | `npm ci`, `npm run sidecars`, then `npm run build` (`build:dev` for the dev channel) | `cargo fmt`, `cargo clippy`, `cargo test` with `--manifest-path src-tauri/Cargo.toml` |
+| Component | Folder | Build |
+|---|---|---|
+| Network and node (`sil-node`) | `network/` | `cargo build --release` |
+| Node with Solana settlement (`silicium-node`) | `chain/node/` | `cargo build --release` |
+| API | `services/api/` | `go build ./cmd/silicium-api` |
+| Website | `apps/web/` | `npm ci`, then `npm run build` |
+| Desktop app | `apps/desktop/` | `npm ci`, `npm run sidecars`, then `npm run build` (`build:dev` for the dev channel) |
 
-Some node tests load the WebAssembly render engines. Build them once:
-
-```bash
-cd network
-cargo build -p sil-raytracer --bin sil-raytracer-block --target wasm32-wasip1 --release
-cargo build -p sil-wl-render --bin sil-render-reference --target wasm32-wasip1
-```
+The checks to run before a pull request, and the WebAssembly engines some node tests need, are in
+[tests and CI](../technical/testing.md): they are the same commands as CI.
 
 The embedding workload needs ONNX Runtime next to the node binary. It is not committed;
 `tools/runtime/fetch_onnxruntime.py` downloads the pinned version and checks its hash:
@@ -69,7 +64,7 @@ python3 tools/runtime/fetch_onnxruntime.py linux dist/linux-amd64
    Without a `[chain]` section, the node settles nothing; `[testnet] free_work = true` lets it compute
    unpaid work on a test network.
 2. Start the API against that node: set at least `SIL_API_NODE_URL` and `SIL_API_NODE_TOKEN_FILE`
-   ([environment variables](environment-variables.md#api-services-api)), then run
+   ([environment variables](environment-variables.md#api-servicesapi)), then run
    `go run ./cmd/silicium-api` in `services/api/`.
 3. Start the website: `npm run dev` in `apps/web/`. Without `VITE_API_BASE`, it calls the API on the same
    origin; the Vite development server forwards `/v1` to it.

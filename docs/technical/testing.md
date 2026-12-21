@@ -5,6 +5,7 @@
 | `v1-network` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny`, `python tools/check_size.py .` (300 lines per file) |
 | `v1-chain` | `cargo check` and `cargo test` in `adapter`, `devnet-job`, `e2e`, `node`, `program` (the program tests run on the host, without a validator) |
 | `v1-api` | `gofmt -l .`, `go vet ./...`, `go test -race ./...` |
+| `v1-desktop` | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, each with `--manifest-path src-tauri/Cargo.toml` |
 | `v1-web` | type check, `npm test`, build, end-to-end tests on Chromium and WebKit |
 | `v1` | `python3 tools/check-components-lock.py`, infrastructure tests under `infra/`, `functional` and `multinode` (real nodes, cross-language) |
 
