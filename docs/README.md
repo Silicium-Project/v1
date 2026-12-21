@@ -23,6 +23,7 @@
 - [Validation of external input](technical/input-validation.md)
 - [Logs](technical/logging.md)
 - [Technical debt](technical/tech-debt.md)
+- [Warnings: initial and final measurement](technical/lint-measurements.md)
 
 ## Security
 
