@@ -29,6 +29,25 @@ at least once. The first, stricter property ("never computed twice") is therefor
 more; the test comment says so. The test stays `#[ignore]` and runs alone in CI because it depends on the
 2 s claim propagation step.
 
+## A case in `v1-api`: closed workloads that stayed open
+
+On 2026-11-17 the batch operators were added to `v1-api` from the shared descriptors. The website already
+refused new jobs for `image/batch` and `embedding/e5-small`, which `batch/*` replaces; the API did not.
+
+| Time (UTC) | Commit | Run | Result |
+|---|---|---|---|
+| 14:48 | `e852d0c` descriptors `batch/resize` and `batch/embed` | 44107116245 | `TestWorkloadIDsListTheOpenDescriptors` fails: the open list contains `embedding/e5-small` and `image/batch` |
+| 15:17 | `5d4a924` descriptor `batch/pdf-text` | 44112709100 | same test, same failure |
+| 15:30 | `1d5f2b3` fix(policy) | 44115075714 | green |
+
+The fix changed the code, not only the test: `internal/policy/policy.go` now lists both workloads in
+`closedWorkloads`, so the API refuses new jobs for them, like the website. Without the test, the API would
+have accepted paid jobs for workloads the website had closed. The test list was extended in the same commit
+with the new operators.
+
+Runs where a test failed and only the test changed afterwards (for example `ia/chat` on 2026-11-20 in
+`v1-api`, runs 44765217052 and 44765680348) are not counted as regressions caught.
+
 ## Failed runs in the other repositories
 
 | Repository | Failed runs | Period (2026) | Failing steps |
