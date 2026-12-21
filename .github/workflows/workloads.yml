@@ -4,9 +4,17 @@ name: workloads
 on:
   push:
     branches: [dev, main]
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
 permissions:
   contents: read
+# Un nouveau commit sur une PR annule le run précédent de cette PR. Les autres événements (push, appel depuis
+# release.yml) ont un groupe unique par run : ils ne s'annulent ni ne se bloquent, et le groupe ne peut pas
+# entrer en collision avec celui de release.
+concurrency:
+  group: workloads-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   generated:

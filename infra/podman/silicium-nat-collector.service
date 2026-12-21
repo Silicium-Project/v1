@@ -1,0 +1,10 @@
+[Unit]
+Description=Silicium dev lab collector tunnel through the VPN
+ConditionPathExists=%h/.config/silicium/nat-collector.env
+PartOf=silicium-nat-lab.service
+
+[Service]
+EnvironmentFile=%h/.config/silicium/nat-collector.env
+ExecStart=/usr/bin/ssh -F /dev/null -N -i ${SIL_LAB_SSH_KEY} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=${SIL_LAB_SSH_HOST_ALIAS} -o ConnectTimeout=5 -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L ${SIL_LAB_COLLECTOR_BIND}:127.0.0.1:8081 ${SIL_LAB_SSH_DEST}
+Restart=always
+RestartSec=10
