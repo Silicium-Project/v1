@@ -34,6 +34,13 @@
 - [Backup and restore](operations/backup.md)
 - [Governance graph, task paths and lab](operations/governance-live-paths.md)
 
+## Open source
+
+- [Scope of the opening](open-source/scope.md): what is public, what we accept proposals on
+- [Public roadmap](open-source/roadmap.md)
+- [Governance](open-source/governance.md): who decides, and the plan after the EIP
+- [Licence](licensing/license.md)
+
 ## Decisions
 
 [Architecture decision records](adr/). They are historical: the pages above describe the current code.

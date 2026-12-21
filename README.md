@@ -4,6 +4,24 @@ Silicium is a verifiable distributed computing network. Volunteer machines run t
 embeddings, rendering), other machines verify the results, and payments settle on Solana. A result
 is accepted only after verification, and no machine is paid for work it did not do.
 
+![The Silicium website: live network status and the entry points to run a computation or a node](docs/assets/website.png)
+
+Try it: [siliciumlabs.org](https://siliciumlabs.org) (Solana devnet, no real money). The
+[quickstart](docs/user/quickstart.md) shows how to submit a computation or lend a computer.
+
+## What Silicium does not do
+
+- **No real money.** Everything runs on Solana devnet. Mainnet is not planned before the reputation
+  model is finished and the whole has been reviewed from outside ([roadmap](docs/open-source/roadmap.md)).
+- **No arbitrary code.** A node runs only the workloads of the catalogue
+  ([workloads](docs/technical/workloads.md)): hashing, rendering, image resizing, PDF text, embeddings,
+  classification and small model inference. You cannot upload your own program.
+- **No privacy for job data.** Inputs and results travel between nodes and stay on them. Do not submit
+  private or personal data ([privacy](docs/security/guarantees.md#6-privacy)).
+- **No macOS.** The desktop application and the node are built for Windows and Linux.
+- **No guaranteed delay.** A job waits until online machines claim and verify its fragments; with few
+  machines online, it can take long or expire.
+
 This repository is the **meta-repository**: architecture decisions, the release workflow, the
 packaging and deployment scripts, and the pinned versions of every component. It is public. The
 components are separate repositories, pinned here as git submodules.
@@ -31,7 +49,8 @@ git clone --recurse-submodules https://github.com/Silicium-Project/v1.git
 ```
 
 Private submodules need read access to the component repositories. Each component builds and tests
-on its own; see its README.
+on its own: see [Build from source](docs/user/build-from-source.md) for the prerequisites and
+commands, and [Environment variables](docs/user/environment-variables.md) for every setting.
 
 ## Branches and environments
 
@@ -76,23 +95,18 @@ The version appears in: `apps/desktop/package.json`, `apps/desktop/src-tauri/Car
 
 ## Package repositories (DNF and APT)
 
-The website install page tells users to add `https://siliciumlabs.org/download/silicium.repo` and
-run `dnf install silicium`. The current state:
+The release workflow publishes signed DNF and APT repositories for each environment
+(`infra/release/publish-repos.sh`): `silicium` in production under
+`https://siliciumlabs.org/download/`, `silicium-dev` in development, behind the VPN. The metadata is
+signed with the release key (`silicium-release.asc`), and `silicium.repo` sets `repo_gpgcheck=1`.
+After publishing, the workflow checks that the production metadata answers.
 
-- The DNF repository (`/download/dnf/`) and APT repository (`/download/apt/`) are **built by hand** on
-  the VPS and are **out of date**. The DNF repository holds packages from 0.1.2 to 0.1.7. Version 1.9.0
-  is not in it.
-- The DNF repository metadata is signed (`repomd.xml.asc`), and `silicium.repo` sets `repo_gpgcheck=1`.
-- Nothing in the repository generates it. The planned process: CI copies the new `.rpm` and `.deb`
-  files, runs `createrepo_c` and the APT indexing tool, signs the metadata with the release key, and
-  publishes the result under `downloads/`. This is not implemented yet.
-
-Until then, the install page points users to an outdated repository.
+On 2026-12-21 the production repositories serve version 1.1.24, the version of `main`.
 
 ## Language
 
-All documentation is in English: READMEs, ADRs, design comments and commit messages. The ADRs in
-Technical documentation is in `docs/`.
+All documentation is in English: READMEs, ADRs, design comments and commit messages. The node logs
+and some code comments are in French. Technical documentation is in `docs/`.
 
 ## Linting
 
