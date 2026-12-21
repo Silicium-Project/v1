@@ -53,6 +53,7 @@ The state below comes from the code on `dev` (2026-12-17) and from the ADRs, whi
 
 ## How to follow and take part
 
-- Decisions are the ADRs in `docs/adr/`. A change of direction starts there.
+- Decisions are the ADRs in `docs/adr/`. A change of direction starts there; who decides what is in
+  [governance](governance.md), with the plan after the EIP.
 - Questions and security reports: see `README.md` and `SECURITY.md`.
 - Contributions: see `CONTRIBUTING.md` and the areas open to proposals in [scope.md](scope.md).
