@@ -21,6 +21,11 @@
 - [Workloads](technical/workloads.md)
 - [Tests and CI](technical/testing.md)
 - [Regressions caught by CI](technical/ci-regressions.md)
+- [Failure modes](technical/failure-modes.md)
+- [Validation of external input](technical/input-validation.md)
+- [Logs](technical/logging.md)
+- [Technical debt](technical/tech-debt.md)
+- [Warnings: initial and final measurement](technical/lint-measurements.md)
 
 ## Security
 

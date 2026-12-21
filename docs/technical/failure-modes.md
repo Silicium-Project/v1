@@ -14,6 +14,22 @@ How the user is told:
 The resilience scenarios that replay some of these failures, with expected and observed results, will be
 recorded separately once they have been replayed.
 
+## 0. When a service we depend on is down
+
+One line per dependency: what stops, what keeps working. The details are in the sections below.
+
+| Dependency | Used by | When it is down | What keeps working | Section |
+|---|---|---|---|---|
+| Solana RPC | node, website | No new claim is accepted (claims are anchored on a recent slot); settlements wait in the outbox and are retried; deposits cannot be made on the website | Work already claimed is computed and verified; nothing is paid twice or lost | 4 |
+| Settlement relay (`[chain] relay_url`) | node without a payer key | Settlements wait in the outbox, retried with a growing delay, `Rejected` after 5 failures | Computing and verifying | 4 |
+| Other peers, bootstrap node | node | No job announcements, no claims, no verification by others; the node retries its bootstrap | The node keeps its ledger and catches up when peers come back | 3 |
+| The node | API, desktop app | The API answers `node_unavailable` (503) and records nothing; the desktop service restarts the node | Accounts, sessions and the website pages that need no network data | 1, 6 |
+| The API | website | Every action that needs an account or a job fails with `network` or `timeout` | Static pages of the website; the network keeps running without the API | 6 |
+| Hugging Face (model download, first start only) | node | The embedding and classification workloads are not offered; the node logs why | Every other workload | 1 |
+| Observability collector | node | Signed reports stay on disk and are sent again later (`observability batch pending; retrying from disk`) | Everything: reporting never blocks work | — |
+| Update server (website `download/update/`) | desktop app | The update check fails with a network error | The installed version keeps running | — |
+| Disk full or not writable | node | Events and the outbox cannot be saved; logged as `error` | The node keeps running; after a restart, what was not saved must come back from peers by catch-up | 2 |
+
 ## 1. The node process
 
 | Failure | What the system does | What the user sees | Where to look |
