@@ -24,9 +24,8 @@ bearer token.
 
 ## Configuration
 
-`SIL_API_*` environment variables read at start: `ADDR`, `STORE`, `NODE_URL`, `NODE_TOKEN_FILE`,
-`WEB_DIR`, `CORS_ORIGINS`, `CONNECT_SRC`, `SESSION_HOURS`, `ALLOW_REGISTRATION`, `PAYMENTS`,
-`LOG_JSON`, `NETWORK_ID`, and the `GOVERNANCE_*` settings. The node token is read from its file.
+Only `SIL_API_*` environment variables, read at start; a wrong value stops the service and every problem
+is listed. The list with defaults is in [environment variables](../user/environment-variables.md#api-servicesapi).
 
 ## Limits
 

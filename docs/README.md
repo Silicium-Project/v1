@@ -6,6 +6,8 @@
 - [Desktop application](user/desktop-app.md)
 - [Run a node](user/run-a-node.md)
 - [Node configuration](user/configuration.md)
+- [Environment variables](user/environment-variables.md)
+- [Build from source](user/build-from-source.md)
 - [Use the account API](user/use-the-api.md)
 
 ## Technical
