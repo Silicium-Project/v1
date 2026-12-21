@@ -31,7 +31,8 @@ git clone --recurse-submodules https://github.com/Silicium-Project/v1.git
 ```
 
 Private submodules need read access to the component repositories. Each component builds and tests
-on its own; see its README.
+on its own: see [Build from source](docs/user/build-from-source.md) for the prerequisites and
+commands, and [Environment variables](docs/user/environment-variables.md) for every setting.
 
 ## Branches and environments
 
