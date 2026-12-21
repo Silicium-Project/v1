@@ -6,7 +6,7 @@
 | `v1-chain` | `cargo check` and `cargo test` in `adapter`, `devnet-job`, `e2e`, `node`, `program` (the program tests run on the host, without a validator) |
 | `v1-api` | `gofmt -l .`, `go vet ./...`, `go test -race ./...` |
 | `v1-web` | type check, `npm test`, build, end-to-end tests on Chromium and WebKit |
-| `v1` | `python3 tools/check-components-lock.py`, infrastructure tests under `infra/`, `functional` and `multinode` (real nodes, cross-language) |
+| `v1` | `python3 tools/check-components-lock.py`, infrastructure tests under `infra/`, `functional` and `multinode` (real nodes, cross-language), secret scan of new commits and, weekly, of the whole history (`secrets.yml`, TruffleHog) |
 
 Some node tests load the WebAssembly engines; build them first:
 
