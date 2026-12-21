@@ -1,5 +1,10 @@
 # Silicium documentation
 
+## Product
+
+- [Functional specification](specification.md): what Silicium must do, with requirement ids
+- [Glossary](glossary.md)
+
 ## For users
 
 - [Quickstart](user/quickstart.md)
@@ -13,6 +18,7 @@
 ## Technical
 
 - [Architecture](technical/architecture.md)
+- [Technologies](technical/technologies.md): languages, libraries and versions, and why
 - Protocol: [network](technical/protocol/network.md), [ledger and storage](technical/protocol/ledger.md),
   [verification](technical/protocol/verification.md), [settlement](technical/protocol/settlement.md)
 - [Node internals](technical/node.md)
