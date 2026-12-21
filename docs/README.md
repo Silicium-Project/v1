@@ -19,6 +19,9 @@
 - [Workloads](technical/workloads.md)
 - [Tests and CI](technical/testing.md)
 - [Regressions caught by CI](technical/ci-regressions.md)
+- [Failure modes](technical/failure-modes.md)
+- [Logs](technical/logging.md)
+- [Technical debt](technical/tech-debt.md)
 
 ## Security
 
