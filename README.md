@@ -51,76 +51,26 @@ git clone --recurse-submodules https://github.com/Silicium-Project/v1.git
 Private submodules need read access to the component repositories. Each component builds and tests
 on its own; see its README.
 
-## Branches and environments
+## Where to go next
 
-- `main` is production. A push to `main` runs the release workflow in the `production` environment.
-- `dev` is integration. A push to `dev` runs the same workflow in the `development` environment.
-- Feature branches start from `dev` and come back by pull request.
+| You want to… | Read |
+|---|---|
+| Use Silicium (submit a job, lend a computer, run a node) | [User documentation](docs/README.md#for-users) |
+| Understand how it works | [Architecture](docs/technical/architecture.md), [protocol](docs/technical/protocol/), [decisions (ADRs)](docs/adr/) |
+| Contribute | [CONTRIBUTING.md](CONTRIBUTING.md), [scope of the opening](docs/open-source/scope.md), [tests and CI](docs/technical/testing.md) |
+| Deploy or release | [Deployment and releases](docs/operations/deployment.md) |
+| Know where the project goes | [Roadmap](docs/open-source/roadmap.md), [governance](docs/open-source/governance.md) |
 
-| Environment | Site | Node and API |
-|---|---|---|
-| production | https://siliciumlabs.org | `/opt/silicium`; services `silicium-node`, `silicium-api` |
-| development | https://dev.siliciumlabs.org, WireGuard VPN only (`infra/vpn/`) | `/opt/silicium-dev`; services `silicium-node-dev`, `silicium-api-dev` |
-
-Both environments run on the same VPS, with separate paths, services, data directories, ports and
-node identities. The development node does not bootstrap from production.
-
-## Release workflow
-
-`.github/workflows/release.yml` runs on each push to `dev` or `main`:
-
-1. **tests**: format, clippy, `cargo test`, `go test`, `npm test`, and `cargo check` for each chain
-   crate, on the pinned commits. Blocking: no later job runs if a suite fails.
-2. **linux-binaries** and **windows-binaries**: node, raytracer, sandbox launcher, ONNX Runtime, API,
-   WebAssembly render engine.
-3. **linux-packages**: AppImage, `.deb` and `.rpm` (`infra/release/build-linux-desktop.sh`).
-4. **windows-installer**: NSIS installer, signed with the code-signing certificate stored as an
-   environment secret (`SIGN_PFX_B64`, `SIGN_PFX_PASSWORD`).
-5. **site**: website build, with node bundles, installers and checksums in `downloads/`.
-6. **deploy**: `infra/vps/deploy.sh` with `SIL_ENV=prod` (on `main`) or `SIL_ENV=dev` (on `dev`), then
-   the site copied to the matching directory.
-
-CI does not make backups. Run `infra/vps/backup.sh` from a workstation before approving a production
-deployment. Backups are encrypted to a GPG public key; the private key is kept outside the workstation.
-
-**Not yet enabled:** required reviewers on the `production` environment, and branch protection on
-`main`. Until both are enabled, a push to `main` deploys to production without approval.
-
-### Versions
-
-The version appears in: `apps/desktop/package.json`, `apps/desktop/src-tauri/Cargo.toml`,
-`apps/desktop/src-tauri/tauri.conf.json`, `apps/web/scripts/copy-app-installer.mjs` (`VERSION`), and
-`infra/systemd/silicium-node.service` (`SIL_APP_VERSION`). Update all of them in one commit.
-
-## Package repositories (DNF and APT)
-
-The release workflow publishes signed DNF and APT repositories for each environment
-(`infra/release/publish-repos.sh`): `silicium` in production under
-`https://siliciumlabs.org/download/`, `silicium-dev` in development, behind the VPN. The metadata is
-signed with the release key (`silicium-release.asc`), and `silicium.repo` sets `repo_gpgcheck=1`.
-After publishing, the workflow checks that the production metadata answers.
-
-On 2026-12-21 the production repositories serve version 1.1.24, the version of `main`.
-
-## Language
-
-All documentation is in English: READMEs, ADRs, design comments and commit messages. The node logs
-and some code comments are in French. Technical documentation is in `docs/`.
-
-## Linting
-
-No linter configuration is committed. CI enforces `rustfmt`, `clippy -D warnings`, `gofmt`, `go vet`,
-TypeScript type checking and the test suites. No Markdown linter is set up.
+Documentation is in English. The node logs and some code comments are in French.
 
 ## Security
 
-Report vulnerabilities to the maintainers in private. Do not open a public issue.
-Never commit a key, a seed (`node.seed`), a token, a signing certificate or an `.env` file.
+Report vulnerabilities in private: see [SECURITY.md](SECURITY.md). Never commit a key, a seed
+(`node.seed`), a token, a signing certificate or an `.env` file.
 
 ## Contact
 
 Questions, partnerships, press and anything that is not a vulnerability: siliciumlab.project@gmail.com.
-Vulnerabilities: see [SECURITY.md](SECURITY.md).
 
 ## License
 

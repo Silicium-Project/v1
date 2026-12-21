@@ -20,18 +20,10 @@ flowchart LR
 
 ## Repositories
 
-| Repository | Content |
-|---|---|
-| `v1` | this meta-repository: documentation, pins, release workflow, deployment |
-| `v1-network` | protocol, ledger, node, daemon, workloads (Rust) |
-| `v1-chain` | Solana program, chain adapter, node binary with settlement |
-| `v1-api` | accounts, job submission, network status (Go, SQLite) |
-| `v1-web` | website (Vue), also embedded in the desktop app |
-| `v1-desktop` | Tauri application |
-
-See [ADR 0000](../adr/0000-independent-repositories.md). A component change reaches an environment
-only when `components.lock.json` and the submodule pointer are updated here. `v1-chain` also pins a
-`v1-network` revision, which must match.
+One repository per component, pinned here ([ADR 0000](../adr/0000-independent-repositories.md)); the list
+with paths and visibility is in the [README](../../README.md#components). A component change reaches an
+environment only when `components.lock.json` and the submodule pointer are updated here. `v1-chain` also
+pins a `v1-network` revision, which must match.
 
 ## Network crates
 
@@ -57,8 +49,7 @@ only when `components.lock.json` and the submodule pointer are updated here. `v1
 
 ## Environments
 
-`main` deploys production, `dev` deploys development. Both run on one VPS with separate services,
-data, ports, node identities and network namespaces.
+`main` deploys production, `dev` deploys development: see [deployment](../operations/deployment.md).
 
 ## Code rules
 
