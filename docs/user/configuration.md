@@ -84,6 +84,8 @@ when `[chain]` is present.
 
 ## Environment variables
 
+The full list, for every component, is in [environment variables](environment-variables.md).
+
 | Variable | Overrides |
 |---|---|
 | `SIL_DATA_DIR` | `data_dir` |
