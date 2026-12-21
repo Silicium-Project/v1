@@ -7,7 +7,7 @@
 | `v1-api` | `gofmt -l .`, `go vet ./...`, `go test -race ./...` |
 | `v1-desktop` | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, each with `--manifest-path src-tauri/Cargo.toml` |
 | `v1-web` | type check, `npm test`, build, end-to-end tests on Chromium and WebKit |
-| `v1` | `python3 tools/check-components-lock.py`, infrastructure tests under `infra/`, `functional` and `multinode` (real nodes, cross-language) |
+| `v1` | `python3 tools/check-components-lock.py`, infrastructure tests under `infra/`, `functional` and `multinode` (real nodes, cross-language), secret scan of new commits and, weekly, of the whole history (`secrets.yml`, TruffleHog) |
 
 Some node tests load the WebAssembly engines; build them first:
 
