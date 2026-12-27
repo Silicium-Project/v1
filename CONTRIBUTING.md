@@ -3,6 +3,8 @@
 Questions before you start, or a contribution you are not sure fits: write to siliciumlab.project@gmail.com, or open an
 issue.
 
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## What we accept
 
 The full table, with the reasons, is in [the scope of the opening](docs/open-source/scope.md). In short:

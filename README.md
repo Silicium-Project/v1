@@ -30,7 +30,7 @@ components are separate repositories, pinned here as git submodules.
 
 | Path | Repository | Visibility | Content |
 |---|---|---|---|
-| `network/` | `v1-network` | private (public later) | P2P protocol, signed ledger, node, workloads (Rust workspace) |
+| `network/` | `v1-network` | private, [opens first](docs/open-source/scope.md) | P2P protocol, signed ledger, node, workloads (Rust workspace) |
 | `apps/desktop/` | `v1-desktop` | private | Tauri desktop app: installs and supervises the node (Windows, Linux) |
 | `apps/web/` | `v1-web` | private | Public website, network status, downloads, job pages (Vue, Vite) |
 | `services/api/` | `v1-api` | private | Accounts, sessions, gateway to the node (Go, SQLite) |

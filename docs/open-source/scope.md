@@ -1,7 +1,6 @@
 # Scope of the opening
 
-**Status: draft (2026-12-17).** The decision to keep the components private for now is made. The reasons and the
-opening order below are proposed and must be confirmed by the team.
+**Status: updated on 2026-12-27.** The team confirms it by approving the pull request that changes this page.
 
 "Opening" a project is not making a repository public: it means preparing it for people who have never worked on
 it. This note says what is open today, what stays closed and why, what we accept proposals on, and what has to be
@@ -15,24 +14,23 @@ true before a component is opened.
 | `Workbench` | public, **archived** | Older prototype, read-only, kept for history |
 | `v1-network`, `v1-chain`, `v1-api`, `v1-web`, `v1-desktop` | **private** | The code: P2P protocol and node, Solana program and adapter, API, website, desktop app |
 
-So today the architecture, the decisions and the documentation are open; the code is not. The README of `v1`
-already says the network repository is "private (public later)".
+So today the architecture, the decisions and the documentation are open; the code is not yet.
 
-## Decision: components stay private for now
+## Decision: open one repository at a time, `v1-network` first
 
-Reasons (to confirm):
+`v1-network` holds the protocol, the node and the workloads. With `v1`, it is enough to run a network on one
+machine, change the protocol code or add a type of computation. It opens first, once the conditions below are met.
 
-- **The protocol is still moving.** The reputation model (ADR 0013) is merged in the network and chain
-  repositories but not finished, and the ledger migration (ADR 0014) is only proposed. An outside contribution
-  would land on code that changes weekly.
-- **It is security and money sensitive.** Verification, penalties, settlement and the Solana program decide who is
-  paid. It runs on devnet today; a mistake accepted from outside has a higher cost than in a normal library.
-- **We cannot review outside work yet.** The team is three people. The rule "every PR is approved by another
-  member" is written but not enforced, and CI does not block merging.
-- **An outsider cannot install it.** The components are pinned as private submodules, so nobody can follow the
-  installation documentation from a clean machine.
+The other components stay private for now:
 
-None of these is permanent. The conditions to lift them are listed below.
+- **They are not needed to work on the network.** A local network runs without the website, the API or the chain.
+- **Some of them handle money.** The Solana program decides who is paid. It runs on devnet today; it is opened
+  after its own security review.
+- **We are three people.** Each open repository brings issues and reviews to answer. Opening one at a time keeps
+  our [response times](../../CONTRIBUTING.md#response-times) realistic.
+
+Opening cannot be undone: the history and the pull requests become readable by everyone. So each repository is
+checked for secrets, history included, before it is opened.
 
 ## What we accept proposals on, and what we keep
 
@@ -60,24 +58,25 @@ see `CONTRIBUTING.md`. A disagreement is settled by the integrators; for the pro
 
 ## Conditions to open a component
 
+State for `v1-network`, on 2026-12-27:
+
 | Condition | State |
 |---|---|
-| `LICENSE` file in the repository | only `v1` has one |
-| No secret in the history | checked on all repositories, none found |
-| Installable from public sources, with no private submodule | no |
-| Branch rule on `main` and `dev` (CI blocks, review by another member) | prepared, not applied |
-| README and contribution guide readable by outsiders | partial |
-| 5 open issues, 3 for newcomers, labelled | no |
+| `LICENSE`, security policy and contribution guide in the repository | written, in review |
+| No secret in the history | checked by patterns on all branches and pull requests, none found |
+| Usable from public sources, with no private repository | yes with the local network tool, in review |
+| No data sent to our servers unless the user asks for it | written, in review |
+| Branch rule on `main` and `dev` (pull request, approval by another member) | applied the day it opens: GitHub offers it for free on public repositories only. Active on `v1` since 2026-12-22 |
+| Open issues for newcomers, labelled `good first issue` | written, published the day it opens |
 | Someone outside the team can install it from the docs (reproducibility test) | not done |
 
-## Proposed order
+## Order
 
-1. **`v1-web`**: the website is the safest to open (documentation and translations are natural first
-   contributions) and needs the least protocol knowledge.
-2. **`v1-network`**: the core of the project, once the reputation work is merged and the branch rule applies.
-3. **`v1-api`, `v1-desktop`**: after the network, since they depend on it.
-4. **`v1-chain`**: last and with the program owner, because of the funds involved.
+1. **`v1-network`**: see above.
+2. **`v1-web`**: low risk; documentation and translations are natural first contributions.
+3. **`v1-chain`**: people deposit funds in this program, so they must be able to read it. After its security review.
+4. **`v1-api`, `v1-desktop`**: later, not needed by contributors for now.
 
 ## Next review
 
-When the branch rule is applied and a second member can review, or at the end of the EIP, whichever comes first.
+When `v1-network` opens, then before each other repository.
