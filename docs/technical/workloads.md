@@ -21,6 +21,7 @@ each claimed, verified and paid separately.
 
 ## Adding one
 
-Write the descriptor, generate, implement the `Workload` trait in `v1-network` (split, execute,
-verify, combine, limits, policy), register it, and add the escrow terms in `sil-chain-core`.
+Follow [Add a type of computation](../open-source/add-a-workload.md): descriptor, generated files, `Workload`
+trait in `v1-network`, registration, run on a local network. A workload that uses an existing unit needs no
+new rule in `sil-chain-core`, but the Solana program must be redeployed before it can pay for it.
 Determinism matters: a verifier must reach the same result, or the workload must declare a tolerance.

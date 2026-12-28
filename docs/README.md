@@ -50,6 +50,7 @@
 ## Open source
 
 - [Scope of the opening](open-source/scope.md): what is public, what we accept proposals on
+- [Add a type of computation](open-source/add-a-workload.md): a complete example, from the descriptor to a local network
 - [Public roadmap](open-source/roadmap.md)
 - [Governance](open-source/governance.md): who decides, and the plan after the EIP
 - [Licence](licensing/license.md)

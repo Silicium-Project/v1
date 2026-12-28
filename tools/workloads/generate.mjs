@@ -6,8 +6,11 @@
 //
 // Usage : node tools/workloads/generate.mjs          (écrit les fichiers générés)
 //         node tools/workloads/generate.mjs --check  (échoue si un fichier généré est périmé)
+//
+// Un composant absent est sauté : sans accès aux dépôts privés, le Rust est quand même généré.
+// `--check` ne saute rien.
 
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { emitGo, emitRust, emitRustAI, emitTs } from './emit.mjs'
@@ -211,6 +214,7 @@ function main() {
     ts: emitTs(specs),
   }
   let stale = false
+  let written = 0
   for (const [language, path] of Object.entries(outputs)) {
     const text = generated[language]
     if (check) {
@@ -225,10 +229,17 @@ function main() {
         stale = true
         console.error(`périmé : ${path}`)
       }
+    } else if (!existsSync(dirname(path))) {
+      console.log(`sauté, composant absent : ${path}`)
     } else {
       writeFileSync(path, text)
+      written += 1
       console.log(`écrit : ${path}`)
     }
+  }
+  if (!check && written === 0) {
+    console.error('aucun composant trouvé : définir SIL_NETWORK_DIR')
+    process.exit(1)
   }
   if (check && stale) {
     console.error('lancer : node tools/workloads/generate.mjs')
