@@ -7,7 +7,7 @@ code on `dev` (2026-12-21). For what to look for when something breaks, see [fai
 
 | Component | Library | Output | Format | Setting |
 |---|---|---|---|---|
-| Node (`sil-node`, `silicium-node`) | `tracing` (`sil-telemetry`) | standard error | text, or JSON with `[log] json = true` | `[log] level`, `SIL_LOG_LEVEL`, `SIL_LOG_JSON` |
+| Node (`silicium-node`) | `tracing` (`sil-telemetry`) | standard error | text, or JSON with `[log] json = true` | `[log] level`, `SIL_LOG_LEVEL`, `SIL_LOG_JSON` |
 | Node on the server | same | systemd journal (`journalctl -u silicium-node`, or `silicium-node-dev`) | same | the unit in `infra/systemd/` |
 | Node in the desktop app | same | `node.log` in the data folder, appended by the service (`sil-daemon`); the **Journal** tab shows its last 64 KiB | text | — |
 | Desktop service (`sil-daemon`) | `tracing` | standard error | text | `RUST_LOG`, default `info` |

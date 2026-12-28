@@ -13,6 +13,7 @@ program in `v1-chain` is a shell around them.
 | `Open`, `TopUp` | requester | create and fund the escrow of a job |
 | `Settle` | any fee payer | pay one fragment; approver signatures are Ed25519 precompile instructions of the same transaction |
 | `Refund` | requester | after the deadline plus 24 h, return the unpaid balance and close |
+| `Cancel` | requester | cancel the job; five minutes later `Refund` opens to anyone, and always pays the requester (in the code, not yet deployed on devnet) |
 | `RegisterVerifier`, `RegisterWorker` | anyone | create the on-chain account of a key |
 | `ReleaseReserve`, `ReleaseWorkerReserve` | anyone | pay a held reserve to its owner when due |
 | `Penalize` | anyone | penalise a verifier that voted against the majority, with its signature as proof |
