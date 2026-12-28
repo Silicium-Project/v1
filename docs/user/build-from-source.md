@@ -3,7 +3,7 @@
 Most people should install the desktop application or the packages ([quickstart](quickstart.md)). This page
 is for people who want to build, test or change a component.
 
-**Access.** The components are private repositories today ([scope](../open-source/scope.md)). Without read
+**Access.** The components are private repositories today; `v1-network` opens first ([scope](../open-source/scope.md)). Without read
 access to them, only this repository (documentation, infrastructure scripts, workload descriptors) can be
 cloned. `v1-chain` and `v1-desktop` also fetch `v1-network` as a git dependency, so they need access to it.
 

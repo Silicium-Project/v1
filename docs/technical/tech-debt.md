@@ -12,8 +12,7 @@ the line stays: it is how we choose what to fix first.
 
 | Debt | Why it was left | Cost if it stays | Where |
 |---|---|---|---|
-| No branch protection on `main` and `dev`: CI does not block a merge, and the review by another member is not enforced | The team is too small to review every pull request quickly; a rule nobody can satisfy would block all work | Three pull requests of `v1-network` were merged with red CI; a broken change can reach production | `docs/eip-tech5/ruleset-main-dev.json` (prepared), [CI regressions](ci-regressions.md) |
-| A push to `main` deploys to production without approval (no required reviewers on the `production` environment) | Same reason | A mistaken push is deployed at once | `README.md`, release workflow |
+| No branch protection on the private components. On `v1`, only the `meta` check is required: the test jobs do not block a merge | GitHub offers branch rules for free on public repositories only. The test jobs of `v1` do not run on documentation changes, so requiring them would block those | Three pull requests of `v1-network` were merged with red CI; a broken change can reach `dev` | [scope](../open-source/scope.md), [CI regressions](ci-regressions.md) |
 | `SIL_STRICT_PINS` is off: pins may point to commits that are not on a component's `main` | Components did not all work on one `main` branch yet | Production can run code that was never merged | `CONTRIBUTING.md`, `tools/check-pins.py` |
 | Coverage is measured weekly, not on every pull request | The coverage build is too slow for each pull request | A drop in coverage is seen up to a week late | [Tests and CI](testing.md) |
 | Commit messages are in French in practice, the rule says English | Habit of the team | Outside contributors cannot read the history; the rule is not credible | `CONTRIBUTING.md` |

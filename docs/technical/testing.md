@@ -59,4 +59,5 @@ whole escrow program suite runs in under a second.
    message, which property is given up and why (see [CI regressions](ci-regressions.md), claims case).
 3. An `#[ignore]` carries its reason and is run by a named CI job.
 4. `dev` red on a push is fixed or reverted the same day.
-5. A PR is merged only with green checks (enforced by a branch rule once the team can review each other).
+5. A PR is merged only with green checks and the approval of another member. On `v1`, GitHub enforces the approval
+   and the `meta` check; the other checks are read by the reviewer.

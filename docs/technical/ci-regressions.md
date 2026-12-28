@@ -58,10 +58,10 @@ Runs where a test failed and only the test changed afterwards (for example `ia/c
 
 ## What this does not show
 
-- **No merge was blocked by CI.** `main` and `dev` have no branch protection, and PRs #2, #8 and #9 were
-  merged with a red `rust` check. CI detected the failures; nothing forced a fix before merging.
-  A ready-to-apply rule is in `docs/eip-tech5/ruleset-main-dev.json` (not applied while the team is
-  too small to review each other's PRs).
+- **No merge was blocked by CI in this period.** `main` and `dev` had no branch protection, and PRs #2, #8 and
+  #9 were merged with a red `rust` check. CI detected the failures; nothing forced a fix before merging.
+  Since 2026-12-22, `v1` requires a pull request, an approval and the `meta` check. The private components
+  have no such rule: GitHub offers it for free on public repositories only.
 - Of the 20 failed runs in the three repositories above, this file does not say which were fixed by a
   code change and which by a rerun. Only the `v1-network` cases were read in detail.
 - The `functional` job of `v1` also failed once on a Docker Hub rate limit (`toomanyrequests`); a rerun

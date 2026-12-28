@@ -24,8 +24,8 @@ The state below comes from the code on `dev` (2026-12-17) and from the ADRs, whi
 | Bayesian reputation: one trust model for workers and verifiers, assignment by ticket | Lots 0 to 4 are merged in the network, chain and website repositories: reputation engine, claim rank by ticket, worker account and reserve, verifier trust on-chain, canaries. The program is deployed on devnet (2026-12-12). The API serves the on-chain settlements route and takes the verifier quorum from the node (ADR 0013, D3), bounded by the verifiers online, since 2026-12-17. Not finished: the later metrics of the catalogue are open | ADR 0013 |
 | Probes between peers (latency, availability, throughput, retention) | Wired in the node with unit tests; not yet run on a multi-node network | ADR 0013, M1 |
 | Network reachability behind home routers | Active work: discovered relays, remembered peers, inbound reachability (merged 2026-12-16) | network repository |
-| Repository quality: written test policy, CI regressions page, branch rule | Policy and page written; the branch rule is prepared but not applied | `docs/technical/testing.md`, `ci-regressions.md` |
-| Opening the project: licence, security policy, contribution guide, scope | MIT licence, security policy and contribution guide in place; components still private | [scope.md](scope.md) |
+| Repository quality: written test policy, CI regressions page, branch rule | Policy and page written; the branch rule is active on `v1` since 2026-12-22, and comes to each component when it opens | `docs/technical/testing.md`, `ci-regressions.md` |
+| Opening the project: licence, security policy, contribution guide, scope | MIT licence, security policy and contribution guide in place; `v1-network` opens first, the other components later | [scope.md](scope.md) |
 
 ## Built, with a known gap
 
@@ -49,7 +49,8 @@ The state below comes from the code on `dev` (2026-12-17) and from the ADRs, whi
   required relay.
 - **Mainnet.** The program runs on devnet. Moving to mainnet is not planned until the reputation model is finished, the verifier draw
   seed is fixed and the whole has been reviewed from outside.
-- **Review capacity.** Every change is meant to be approved by another member, and this is not enforced yet.
+- **Review capacity.** Every change is approved by another member. GitHub enforces it on `v1`; on the components it
+  is a team rule until they are public.
 
 ## How to follow and take part
 

@@ -72,5 +72,8 @@ token invalidates the stored secret: set it again. Server secrets stay in `/etc/
 
 ## Before a production deployment
 
-Make a [backup](backup.md): CI makes none. Required reviewers on the `production` environment and
-protection of `main` are **not enabled yet**: a push to `main` deploys without approval.
+Make a [backup](backup.md): CI makes none. Two approvals are then needed, both enforced by
+GitHub:
+
+1. on the pull request to `main`, by a member other than the one who pushed last;
+2. on each job of the `production` environment, by one of the integrators. The release waits until then.
