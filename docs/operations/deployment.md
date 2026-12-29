@@ -38,8 +38,9 @@ Fedora 41 containers with the commands of the install page.
 ## Versions
 
 The version appears in `apps/desktop/package.json`, `apps/desktop/src-tauri/Cargo.toml`,
-`apps/desktop/src-tauri/tauri.conf.json`, `apps/web/scripts/copy-app-installer.mjs` (`VERSION`) and
-`infra/systemd/silicium-node.service` (`SIL_APP_VERSION`). Update all of them in one commit.
+`apps/desktop/src-tauri/tauri.conf.json` and `apps/web/scripts/copy-app-installer.mjs` (`VERSION`).
+Update all of them in one commit. The deployment writes `SIL_APP_VERSION` in the unit of the node from
+the packaged version.
 
 ## Releasing a component change
 
@@ -61,9 +62,19 @@ python3 tools/check-components-lock.py
 | data | `/var/lib/silicium` | `/var/lib/silicium-dev` |
 | services | `silicium-node`, `silicium-api` | `silicium-node-dev`, `silicium-api-dev` |
 
-Nothing is compiled on the server. `infra/vps/deploy.sh` (`SIL_ENV=prod|dev`) sends binaries and
-units to a restricted helper that validates each name and writes atomically. It never touches the
-ledger or node data.
+Nothing is compiled on the server. `infra/vps/deploy.sh` (`SIL_ENV=prod|dev`) sends binaries to a
+restricted helper that validates each name and writes atomically. It never touches the ledger or node
+data.
+
+The systemd units are not sent by the deployment. Root installs them once, with the helper, and the
+helper writes them for each environment. After a change to `infra/systemd` or to the helper, run on the
+server, from a checkout of the commit to deploy:
+
+```bash
+sudo bash infra/vps/install-deploy-helper.sh
+```
+
+Until this is done, the deployment stops before it copies anything.
 
 ## Secrets
 
