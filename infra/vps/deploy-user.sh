@@ -7,7 +7,7 @@
 # Le compte est silicium-deploy-<env> : connexion par clé seulement (mot de passe verrouillé), pas de
 # shell d'administration. Son seul droit root est d'exécuter le helper pour SON environnement :
 #   silicium-deploy-dev ALL=(root) NOPASSWD: /usr/local/sbin/silicium-deploy dev *
-# Un compte dev ne peut donc rien faire sur la prod, et inversement.
+# Le helper refuse donc à un compte dev les chemins et les services de prod, et inversement.
 set -euo pipefail
 
 env_name="${1:?usage : deploy-user.sh <prod|dev> <clé publique>}"
@@ -40,9 +40,8 @@ printf 'no-port-forwarding,no-agent-forwarding,no-X11-forwarding %s\n' "$key" > 
 chown "$user:$user" "$home/.ssh/authorized_keys"
 chmod 0600 "$home/.ssh/authorized_keys"
 
-# Helper root : copie depuis le dépôt, en root, puis droits fixes.
-helper_src="$(cd "$(dirname "$0")" && pwd)/silicium-deploy-helper.sh"
-install -o root -g root -m 0755 "$helper_src" /usr/local/sbin/silicium-deploy
+# Helper root et modèles d'unités : copie depuis le dépôt, en root, puis droits fixes.
+bash "$(cd "$(dirname "$0")" && pwd)/install-deploy-helper.sh"
 
 sudoers="/etc/sudoers.d/$user"
 tmp="$(mktemp)"

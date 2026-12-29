@@ -142,7 +142,7 @@ if ! "${probe[@]}" "https://$DEV_DOMAIN/health" >/dev/null; then
   exit 1
 fi
 # Install the matching restricted helper so subsequent CI checks probe the new domain.
-install -o root -g root -m 0755 "$script_dir/../vps/silicium-deploy-helper.sh" /usr/local/sbin/silicium-deploy
+bash "$script_dir/../vps/install-deploy-helper.sh"
 
 # 4. Vérifications et données à transmettre (publiques : clé publique du serveur, état TLS).
 ss -tlnp | grep -qE "(\*|0\.0\.0\.0|\[::\]|$WG_ADDR):$DEV_SITE_PORT" || { echo "Caddy n'écoute pas sur :$DEV_SITE_PORT" >&2; exit 1; }

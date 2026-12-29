@@ -81,7 +81,7 @@ jobs:
         run: |
           python3 -m unittest discover -s infra/vpn -p 'test_*.py' -v
           python3 -m unittest discover -s infra/vps -p 'test_*.py' -v
-          bash -n infra/vpn/install-server.sh infra/vps/post-deploy-check.sh infra/vps/silicium-deploy-helper.sh
+          bash -n infra/vpn/install-server.sh infra/vps/post-deploy-check.sh infra/vps/silicium-deploy-helper.sh infra/vps/install-deploy-helper.sh infra/vps/deploy.sh
       - name: Access to private dependencies (cargo)
         shell: bash
         env:
