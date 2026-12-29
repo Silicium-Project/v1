@@ -16,8 +16,8 @@ namespaces; the development node does not bootstrap from production.
 `.github/workflows/release.yml` runs on each push to `dev` (environment `development`) or `main`
 (environment `production`). A failing job stops the deployment.
 
-1. **tests**: governance qualification, format, clippy, `cargo test`, `go test`, `npm test`, and
-   `cargo check` for each chain crate, on the pinned commits.
+1. **tests**: governance qualification, then format, clippy and tests of the network and the desktop app,
+   `go test`, `npm test`, and `cargo check` and `cargo test` for each chain crate, on the pinned commits.
 2. **linux-binaries** and **windows-binaries**: node, raytracer, sandbox launcher, ONNX Runtime, API,
    WebAssembly render engine.
 3. **linux-packages**: AppImage, `.deb` and `.rpm` (`infra/release/build-linux-desktop.sh`).

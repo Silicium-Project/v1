@@ -23,7 +23,10 @@ report other lints.
 On Windows, two `v1-api` watchdog tests fail because UNIX datagram sockets are not available. CI runs
 them on Linux.
 
-`v1/.github/workflows/tests.yml` runs the component suites on the pinned commits before a release.
+`.github/workflows/tests.yml` in `v1` runs the component suites on the pinned commits, on every pull request that
+touches more than documentation and before a release: job `components` (network, API, site, chain) and job `desktop`
+(Rust shell of the desktop app, on Linux). The Windows-only code of the desktop app is compiled by the release
+workflow, but its tests do not run there.
 
 Tests that depend on timing are marked `#[ignore]` and run alone in CI.
 
