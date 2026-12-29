@@ -141,6 +141,10 @@ def test_rewrite_script_refs_and_spec_quote() -> None:
         iso.rewrite_script_refs(src)
         == "xdg-desktop-menu install silicium-dev.desktop silicium-dev.png"
     )
+    removal = "APP=/usr/bin/silicium-desktop\nDATA=.local/share/org.silicium.desktop\n"
+    isolated = "APP=/usr/bin/silicium-dev\nDATA=.local/share/org.silicium.desktop.dev\n"
+    assert iso.rewrite_script_refs(removal) == isolated
+    assert iso.rewrite_script_refs(isolated) == isolated
     assert iso.spec_quote('usr/lib/silicium-dev/a"b') == '"/usr/lib/silicium-dev/a\\"b"'
 
 
@@ -303,6 +307,9 @@ def test_repackage_deb_end_to_end_via_main(tmp_path: Path) -> None:
         postinst = stage / "DEBIAN/postinst"
         postinst.write_text("#!/bin/sh\necho Silicium Dev.desktop silicium-desktop.png\n", encoding="utf-8")
         postinst.chmod(0o755)
+        prerm = stage / "DEBIAN/prerm"
+        prerm.write_text("#!/bin/sh\nAPP=/usr/bin/silicium-desktop\n", encoding="utf-8")
+        prerm.chmod(0o755)
 
         src_deb = work / "in.deb"
         dst_deb = work / "out/silicium-dev.deb"
@@ -321,6 +328,8 @@ def test_repackage_deb_end_to_end_via_main(tmp_path: Path) -> None:
         assert "silicium-dev.desktop silicium-dev.png" in (unpacked / "DEBIAN/postinst").read_text(
             encoding="utf-8"
         )
+        # The removal script is kept, and runs the program of this package.
+        assert "APP=/usr/bin/silicium-dev\n" in (unpacked / "DEBIAN/prerm").read_text(encoding="utf-8")
         ctrl = (unpacked / "DEBIAN/control").read_text(encoding="utf-8")
         assert "Installed-Size: 99999" not in ctrl
         assert "Installed-Size:" in ctrl
