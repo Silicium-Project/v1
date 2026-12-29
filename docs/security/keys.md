@@ -25,5 +25,6 @@ time.
 | Key | Where it lives |
 |---|---|
 | requester wallet | the user's wallet; never seen by the website or the API |
+| temporary key of a fast chat session | the browser's local storage, on the user's device. It holds only the SOL moved to the session, and it is erased when that SOL is back in the wallet, at least 30 days after the last job expires |
 | release manifest signing key (OpenPGP) | outside the repositories; its public part is pinned in the application |
 | code signing certificate | CI environment secret |
