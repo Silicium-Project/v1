@@ -20,6 +20,10 @@ cargo build -p sil-wl-render --bin sil-render-reference --target wasm32-wasip1
 The CI pins the Rust toolchain (`RUSTUP_TOOLCHAIN` in the workflow); a newer local toolchain may
 report other lints.
 
+`.github/workflows/dependencies.yml` looks for known vulnerabilities in the dependencies of every component:
+`cargo deny`, `staticcheck`, `govulncheck` and `npm audit`, when a component changes and every day. GitHub runs
+scheduled workflows from the default branch only: the daily run starts once the file is on `main`.
+
 On Windows, two `v1-api` watchdog tests fail because UNIX datagram sockets are not available. CI runs
 them on Linux.
 
