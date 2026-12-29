@@ -97,6 +97,10 @@ def relocate_tree(root: Path) -> None:
 
 def rewrite_script_refs(text: str) -> str:
     text = text.replace("Silicium Dev.desktop", "silicium-dev.desktop")
+    # The removal script runs the program of its own package, on its own data, never those of the other
+    # environment.
+    text = text.replace("/usr/bin/silicium-desktop", "/usr/bin/silicium-dev")
+    text = re.sub(r"(?m)^(DATA=\S*/org\.silicium\.desktop)$", r"\1.dev", text)
     text = text.replace("silicium-desktop.png", f"{APP_ICON_NAME}.png")
     return text
 

@@ -40,7 +40,7 @@ pins a `v1-network` revision, which must match.
 ## Life of a job
 
 1. The website asks the API for the terms (fragments, rewards, quorum, leases).
-2. The requester signs the job spec, deposits into the escrow, then signs the publication event.
+2. The requester signs one transaction: the deposit into the escrow, which names the job and its terms.
 3. The API forwards the event to its node, which gossips it.
 4. A worker claims a fragment, computes it and submits the result hash.
 5. Verifiers offer, are ranked, verify and attest.

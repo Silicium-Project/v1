@@ -14,6 +14,10 @@ Signed bytes are `domain || 0x00 || message`. Domains (`sil/v1/event`, `sil/v1/j
 A job starts with a spec signed by its requester. Each author has one chain per job: a sequence
 number and the hash of the previous event. Jobs are independent.
 
+The requester signs a spec in one of two ways: over its text, or by signing the deposit transaction that opens its
+escrow. In the second case the transaction is stored next to the spec and is the only signature the wallet gives; it
+also proves the `JobPublished` event ([ADR 0018](../../adr/0018-single-signature.md)).
+
 | Event | Author | Effect |
 |---|---|---|
 | `JobPublished` | requester | creates the job |
