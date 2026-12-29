@@ -1,7 +1,9 @@
 # Node internals (`sil-node`)
 
 One process composes the network, the ledger, the content store, the workloads, the chain adapter and
-the control API. Two binaries share it: `sil-node` (no chain) and `silicium-node` from `v1-chain`.
+the control API. The crate is a library shared by two programs, both named
+`silicium-node`: the one built in `v1-network` has no chain, the one built in `v1-chain` (`chain/node`) settles on
+Solana and is the one we distribute.
 
 ## Loops
 

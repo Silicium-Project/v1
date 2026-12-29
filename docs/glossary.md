@@ -5,7 +5,7 @@
 | **Requester** | Whoever submits a job and pays for it, with a Solana wallet. |
 | **Worker** | A node that claims a fragment, computes it and publishes the result hash. |
 | **Verifier** | A node selected to check a fragment it did not compute, and to approve or reject it. |
-| **Node** | The program that takes part in the network (`sil-node`, or `silicium-node` with settlement). |
+| **Node** | The program that takes part in the network (`silicium-node`, built with or without the Solana settlement). |
 | **Daemon** | The background service of the desktop app that starts and supervises the local node. |
 | **Workload** | A kind of computation the network knows, with its own split, execute and verify rules ([list](technical/workloads.md)). |
 | **Job** | One request: a workload, an input, terms and a deposit. Its id is `SHA-256(job spec)`. |

@@ -42,7 +42,7 @@ Run the commands from the component folder.
 
 | Component | Folder | Build |
 |---|---|---|
-| Network and node (`sil-node`) | `network/` | `cargo build --release` |
+| Network, and the node without a chain (`silicium-node`) | `network/` | `cargo build --release` |
 | Node with Solana settlement (`silicium-node`) | `chain/node/` | `cargo build --release` |
 | API | `services/api/` | `go build ./cmd/silicium-api` |
 | Website | `apps/web/` | `npm ci`, then `npm run build` |

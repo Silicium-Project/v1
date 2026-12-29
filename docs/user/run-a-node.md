@@ -7,8 +7,10 @@ for servers and tests. Payments are on Solana devnet: no real money.
 
 | Binary | Source | Use |
 |---|---|---|
-| `silicium-node` | `chain/node` | node with Solana settlement |
-| `sil-node` | `network/sil-node` | network tests without a chain; refuses a `[chain]` section |
+| `silicium-node` | `chain/node` | node with Solana settlement; the one in the packages and the desktop app |
+| `silicium-node` | `network/sil-node` | network tests without a chain; refuses a `[chain]` section |
+
+Both programs have the same name: check which folder yours was built in.
 
 A node without a `[chain]` section settles nothing and claims no paid work.
 
