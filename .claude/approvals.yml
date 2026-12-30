@@ -1,0 +1,7 @@
+version: 1
+mode: observe
+rules:
+  - purpose: "An integrator validates every change: a member of Silicium-Project/integrators approves, or wrote the pull request."
+    paths: ["**"]
+    verdict: { claude: comments, seats: [{ count: 1, from: Silicium-Project/integrators }] }
+    advisory: ["claude/code_review"]  # without this line, Code Review no longer starts automatically

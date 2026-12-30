@@ -1,4 +1,4 @@
-# Copie les binaires compilés et les unités systemd sur le VPS, puis relance les services.
+# Copie les binaires compilés sur le VPS, fait écrire les unités systemd par le helper, puis relance les services.
 # Équivalent Windows de deploy.sh : utilise le OpenSSH de Windows et la clé du poste.
 # Le compte de déploiement n'a pas de droits root généraux : les fichiers passent sur stdin au helper
 # /usr/local/sbin/silicium-deploy, comme dans deploy.sh (voir infra/vps/silicium-deploy-helper.sh).
@@ -51,16 +51,28 @@ try {
     if (-not (Test-Path $source)) { throw "absent : dist\linux-amd64\$file" }
     Copy-Item $source $stage
   }
-  # Unités : chemins réécrits pour l'environnement, comme deploy.sh.
-  foreach ($unit in $units) {
-    $text = Get-Content -Raw (Join-Path $root "infra\systemd\$unit.service")
-    $text = $text.Replace('/opt/silicium/', "/opt/silicium$suffix/").Replace('/etc/silicium/', "/etc/silicium$suffix/").Replace('/var/lib/silicium/', "/var/lib/silicium$suffix/")
-    [System.IO.File]::WriteAllText((Join-Path $stage "$unit$suffix.service"), ($text -replace "`r", ""), $utf8)
+  # Version affichée par le nœud, comme deploy.sh.
+  $version = 'unknown'
+  $versionFile = Join-Path $dist 'app-version'
+  if (Test-Path $versionFile) {
+    $version = (Get-Content -Raw $versionFile).Trim()
+    if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "version invalide : $version" }
   }
 
   # Vérifie la connexion avant toute copie.
   Run-Remote "echo CONNEXION_OK"
   if ($DryRun) { "dry run : fichiers prêts dans $stage, rien copié."; return }
+
+  # Unités : installées en root sur le serveur. Si celles du dépôt ont changé, on s'arrête avant toute copie.
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $expected = foreach ($name in 'silicium-api.service', 'silicium-node.service', 'silicium-api-dev.conf', 'silicium-node-dev.conf') {
+    $text = [System.IO.File]::ReadAllText((Join-Path $root "infra\systemd\$name")) -replace "`r", ""
+    ([System.BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($text))) -replace '-', '').ToLower() + " $name"
+  }
+  $installed = Run-Remote "$helper units"
+  if (($installed -join "`n") -ne ($expected -join "`n")) {
+    throw "Unités du serveur différentes de infra\systemd : en root sur le serveur, lancer infra/vps/install-deploy-helper.sh depuis ce commit. Rien n'a été copié."
+  }
 
   # Règle : aucun déploiement prod sans sauvegarde réussie des données (journal, node.seed, base API).
   if ($EnvName -eq 'prod') {
@@ -78,7 +90,7 @@ try {
     Send-File (Join-Path $stage $bin) "$helper bin $bin"
   }
   foreach ($unit in $units) {
-    Send-File (Join-Path $stage "$unit$suffix.service") "$helper unit $unit"
+    Run-Remote "$helper unit $unit $version"
   }
   Run-Remote "$helper restart"
   "DEPLOY_OK $suffix"

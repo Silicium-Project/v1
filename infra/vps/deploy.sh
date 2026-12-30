@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copie les binaires compilés et les unités systemd sur le VPS, puis recharge systemd.
+# Copie les binaires compilés sur le VPS, fait écrire les unités systemd par le helper, puis les recharge.
 # Usage, depuis la racine du dépôt : SIL_ENV=prod|dev infra/vps/deploy.sh utilisateur@hôte
 # SIL_ENV vaut prod par défaut. dev écrit uniquement dans /opt/silicium-dev, /etc/silicium-dev,
 # /var/lib/silicium-dev et les services *-dev : jamais dans les chemins ou services de prod.
@@ -33,11 +33,12 @@ for file in silicium-api silicium-node sil-sandbox-launch sil-raytracer-block si
 	cp "$root/dist/linux-amd64/$file" "$stage/"
 done
 
-# Unités : celles du dépôt, réécrites pour l'environnement (chemins et noms des services).
-for unit in silicium-api silicium-node; do
-	sed -e "s#/opt/silicium/#/opt/silicium$suffix/#g; s#/etc/silicium/#/etc/silicium$suffix/#g; s#/var/lib/silicium/#/var/lib/silicium$suffix/#g" \
-		"$root/infra/systemd/$unit.service" > "$stage/$unit$suffix.service"
-done
+# Version affichée par le nœud : celle de l'application empaquetée, si elle est connue.
+app_version=unknown
+if [[ -f "$root/dist/linux-amd64/app-version" ]]; then
+  app_version="$(cat "$root/dist/linux-amd64/app-version")"
+  [[ "$app_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid artifact app version" >&2; exit 1; }
+fi
 
 # Clé et known_hosts explicites : sous WSL, ~/.ssh n'est pas celui de Windows (aucune clé trouvée,
 # « lost connection »). Variables : SIL_SSH_KEY, SIL_SSH_KNOWN_HOSTS. Sur Windows, utiliser deploy.ps1.
@@ -47,14 +48,27 @@ test -f "$key" || { echo "clé SSH absente : $key (SIL_SSH_KEY)" >&2; exit 1; }
 # BatchMode : jamais de question interactive (confirmation d'hôte, mot de passe), sinon le déploiement reste bloqué.
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i "$key" -o "UserKnownHostsFile=$known")
 
+# Unités : installées en root sur le serveur, jamais envoyées par ce script. Si celles du dépôt ont
+# changé, on s'arrête avant toute copie.
+expected="$(for name in silicium-api.service silicium-node.service silicium-api-dev.conf silicium-node-dev.conf; do
+  sum="$(tr -d '\r' < "$root/infra/systemd/$name" | sha256sum)"
+  echo "${sum%% *} $name"
+done)"
+installed="$(ssh "${ssh_opts[@]}" "$host" "$helper units" < /dev/null)" || installed=""
+if [[ "$installed" != "$expected" ]]; then
+  echo "The units installed on the server differ from infra/systemd. Nothing was copied." >&2
+  echo "As root on the server, from this commit: bash infra/vps/install-deploy-helper.sh" >&2
+  exit 1
+fi
+
 # Binaires : un par appel, contenu sur stdin. Le helper écrit à côté puis renomme (pas d'écrasement sur place).
 for bin in silicium-api silicium-node sil-sandbox-launch sil-raytracer-block sil-pdf-block.wasm libonnxruntime.so; do
 	ssh "${ssh_opts[@]}" "$host" "$helper bin $bin" < "$stage/$bin"
 done
 
-# Unités : contrôlées par le helper (pas de préfixe root, User=silicium, binaire dans $opt/bin).
+# Unités : écrites par le helper à partir des modèles du serveur.
 for unit in silicium-api silicium-node; do
-	ssh "${ssh_opts[@]}" "$host" "$helper unit $unit" < "$stage/$unit$suffix.service"
+	ssh "${ssh_opts[@]}" "$host" "$helper unit $unit $app_version" < /dev/null
 done
 
 ssh "${ssh_opts[@]}" "$host" "$helper restart"

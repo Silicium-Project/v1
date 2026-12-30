@@ -1,6 +1,6 @@
 [Unit]
 Description=Silicium service API
-Documentation=https://github.com/Silicium-Project/v1/blob/main/docs/technical/deployment.md
+Documentation=https://github.com/Silicium-Project/v1/blob/main/docs/operations/deployment.md
 After=network-online.target silicium-node.service
 Wants=network-online.target
 

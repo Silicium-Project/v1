@@ -57,6 +57,9 @@ result and whether new jobs are accepted all come from the descriptor.
 
 ## Add a workload
 
+Step by step, with a complete example: [Add a type of computation](../../docs/open-source/add-a-workload.md).
+In short:
+
 1. Write `contracts/workloads/<name>.json`, then `node tools/workloads/generate.mjs`.
 2. Rust: a crate `sil-wl-<name>` that implements `Workload` (`split`, `execute`, `verify` or
    `verify_tolerance`, `combine`), registered in the node (`sil-node`). A pinned model goes through

@@ -1,0 +1,80 @@
+# Coverage of the components on the pinned commits, with the critical-path share and the floors of
+# tools/coverage/policy.json. Too slow for every pull request: it runs every Monday and on demand
+# (Actions > coverage > Run workflow). A share under its floor fails the run; the table is in the
+# run summary and the raw reports are kept as an artifact for 30 days.
+name: coverage
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: 1.99.1
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+      - name: Access to private dependencies (cargo)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.COMPONENTS_READ_TOKEN }}
+        run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
+          components: llvm-tools-preview
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            network
+            chain/program
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/api/go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --locked --version 0.9.4
+      - name: Network (Rust)
+        working-directory: network
+        run: |
+          cargo build -p sil-raytracer --bin sil-raytracer-block --target wasm32-wasip1 --release
+          cargo build -p sil-wl-render --bin sil-render-reference --target wasm32-wasip1
+          cargo llvm-cov --workspace --json --summary-only --output-path "$RUNNER_TEMP/network.json"
+      - name: Escrow program (Rust)
+        working-directory: chain/program
+        run: cargo llvm-cov --json --summary-only --output-path "$RUNNER_TEMP/program.json"
+      - name: API (Go)
+        working-directory: services/api
+        run: go test ./... -coverprofile="$RUNNER_TEMP/api.out"
+      - name: Site (TypeScript)
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx vitest run --coverage --coverage.reporter=json-summary --coverage.reportsDirectory="$RUNNER_TEMP/web"
+      - name: Critical-path share and floors
+        shell: bash
+        run: |
+          status=0
+          python3 tools/coverage/report.py network "$RUNNER_TEMP/network.json" --summary "$GITHUB_STEP_SUMMARY" || status=1
+          python3 tools/coverage/report.py program "$RUNNER_TEMP/program.json" --summary "$GITHUB_STEP_SUMMARY" || status=1
+          python3 tools/coverage/report.py api "$RUNNER_TEMP/api.out" --summary "$GITHUB_STEP_SUMMARY" || status=1
+          python3 tools/coverage/report.py web "$RUNNER_TEMP/web/coverage-summary.json" --summary "$GITHUB_STEP_SUMMARY" || status=1
+          exit $status
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: coverage-reports
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/network.json
+            ${{ runner.temp }}/program.json
+            ${{ runner.temp }}/api.out
+            ${{ runner.temp }}/web/coverage-summary.json

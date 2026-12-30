@@ -1,0 +1,36 @@
+{
+  "_doc": "Critical path and coverage thresholds. 'target' is the goal the team agreed to aim at; 'floor' is the value the CI refuses to go under (set just below the measured value, raised when coverage rises). See docs/technical/testing.md.",
+  "target": { "critical": 80, "global": 60 },
+  "components": {
+    "network": {
+      "kind": "rust",
+      "critical": [
+        "sil-ledger", "sil-ledger-store", "sil-settlement", "sil-chain-core",
+        "sil-reputation", "sil-bayes", "sil-crypto", "sil-codec", "sil-attest",
+        "sil-net", "sil-node"
+      ],
+      "floor": { "critical": 82.0, "global": 77.0 }
+    },
+    "program": {
+      "kind": "rust",
+      "critical": ["*"],
+      "floor": { "critical": 82.0, "global": 82.0 }
+    },
+    "api": {
+      "kind": "go",
+      "prefix": "sil/api/",
+      "critical": [
+        "internal/server", "internal/jobs", "internal/auth", "internal/wallet", "internal/devices",
+        "internal/policy", "internal/network", "internal/nodeclient", "internal/store"
+      ],
+      "exclude": ["tools/", "cmd/", "internal/watchdog"],
+      "floor": { "critical": 78.0, "global": 78.0 }
+    },
+    "web": {
+      "kind": "web",
+      "critical": ["signing", "chain", "api", "workloads"],
+      "exclude": ["i18n"],
+      "floor": { "critical": 87.0, "global": 52.0 }
+    }
+  }
+}

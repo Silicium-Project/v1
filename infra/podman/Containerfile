@@ -1,0 +1,9 @@
+FROM docker.io/library/ubuntu@sha256:78d4744ead1f5b19b04d0df558ab182a5300903900755e515b2ca4d10eb2044d
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 && rm -rf /var/lib/apt/lists/*
+COPY silicium-node /usr/local/bin/silicium-node
+RUN useradd --uid 10001 --create-home node && mkdir /data && chown node:node /data
+USER 10001:10001
+WORKDIR /data
+VOLUME ["/data"]
+ENTRYPOINT ["/usr/local/bin/silicium-node"]
+CMD ["--config", "/data/node.toml"]

@@ -1,0 +1,96 @@
+# Known vulnerabilities in the dependencies of every component, on the pinned commits: cargo-deny (Rust),
+# staticcheck and govulncheck (Go), npm audit (site and desktop app, production dependencies).
+# Runs when a pull request or a push to dev changes a component, every day, and on demand: a new advisory can
+# concern code that did not change. GitHub runs the daily schedule from the default branch (main) only.
+# It does not block a deployment by itself; tests.yml does, for the network.
+name: dependencies
+on:
+  pull_request:
+    paths: [components.lock.json, network, chain, services/api, apps/web, apps/desktop, .github/workflows/dependencies.yml]
+  push:
+    branches: [dev]
+    paths: [components.lock.json, network, chain, services/api, apps/web, apps/desktop, .github/workflows/dependencies.yml]
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dependencies-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.1
+      - name: Install pinned dependency tools
+        run: bash network/tools/install_dependency_tools.sh "$RUNNER_TEMP/dependency-bin"
+      - name: Access to private dependencies (cargo)
+        env:
+          GH_TOKEN: ${{ secrets.COMPONENTS_READ_TOKEN }}
+        run: git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: cargo-deny on every crate
+        run: |
+          failed=()
+          check() {
+            echo "::group::$1"
+            cargo-deny --manifest-path "$1/Cargo.toml" --config "$2/deny.toml" check || failed+=("$1")
+            echo "::endgroup::"
+          }
+          check network network
+          for crate in adapter devnet-job e2e node program; do check "chain/$crate" chain; done
+          check apps/desktop/src-tauri apps/desktop
+          if ((${#failed[@]})); then
+            echo "::error::cargo-deny failed: ${failed[*]}"
+            exit 1
+          fi
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - name: staticcheck
+        working-directory: services/api
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      # Fails when the code calls a vulnerable function, the standard library included.
+      - name: govulncheck
+        if: always()
+        working-directory: services/api
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+  npm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [apps/web, apps/desktop]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+          token: ${{ secrets.COMPONENTS_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: npm audit (production dependencies)
+        working-directory: ${{ matrix.app }}
+        run: npm audit --omit=dev --audit-level=high

@@ -1,0 +1,19 @@
+[Unit]
+Description=Silicium rootless Podman NAT lab manager
+Wants=silicium-nat-collector.service silicium-nat-rpc.service
+After=silicium-nat-rpc.service
+
+[Service]
+Type=simple
+WorkingDirectory=@PROJECT_ROOT@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 @PROJECT_ROOT@/infra/podman/nat_lab_manager.py serve
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+KillMode=process
+Delegate=yes
+TimeoutStopSec=600
+
+[Install]
+WantedBy=default.target
