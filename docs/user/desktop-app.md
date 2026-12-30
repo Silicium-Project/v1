@@ -60,8 +60,8 @@ Stopping during a task loses that task: the application asks first.
 
 A kind of task you refuse is neither downloaded nor loaded in memory.
 
-**Network reputation** is not a score: the chain counts the right verifications and records any proven fault. After
-one proven fault, this computer is no longer paid to verify. **Reliability** is a percentage, computed from the
+**Network reputation** is not a score: the chain counts the right verifications and records any proven fault. A proven
+fault takes the part in reserve for that task, and this computer starts again as a new one. **Reliability** is a percentage, computed from the
 recent tasks of this computer; it starts at 50% and decides how many tasks it takes at once. Both are read from the
 running node: turn on your PC to see them.
 
@@ -79,9 +79,12 @@ for a minimum to open an account. Turn this off in the page **Payments** to make
 address applies to the next transfer.
 
 - **Earned**: settled on the chain since the first task.
-- **In reserve**: a part the chain keeps for a while. It is released later, or taken if a result proves
+- **In reserve**: a part the chain keeps for a while: half at first, 37% after 10 payments, 26% after 20, and 5%
+  from 60 on. It is due after 10 days for a computation, and after 24 hours or 20 verifications for a verification.
+  This computer collects it on its own while it is running, once 0.00005 SOL are due. It is taken if a result proves
   wrong.
-- **Available**: what can go to your wallet now. The computer keeps the minimum Solana asks of an account. Check the address: a transfer cannot be undone.
+- **Available**: what can go to your wallet now. The computer keeps the minimum Solana asks of an account and
+  0.00002 SOL for the next fees. Check the address: a transfer cannot be undone.
 
 If a transfer gets no answer, look at its state in the list before you try again.
 

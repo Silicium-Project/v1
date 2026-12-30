@@ -1,5 +1,7 @@
 # ADR 0010 — Withholding part of verifier rewards
 
+**Amended by [ADR 0020](0020-fixed-trust-rules.md)**: fixed part held, and a fault costs what the job holds.
+
 **Status**: implemented in `v1-network` (`sil-chain-core`, `sil-ledger`, `sil-node`) and `v1-chain` (Solana program), on
 `dev` as of 2026-12-17. Consensus change: the program and all nodes change at the same time. The program on devnet was
 last deployed on 2026-12-12 (11:15 UTC), after the last change to its sources (2026-12-10). See "State of the code" for what differs from the decision below.

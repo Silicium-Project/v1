@@ -49,7 +49,7 @@ the [glossary](glossary.md). State on 2026-12-21, `dev` branches; unfinished ite
 | Id | Requirement | Described in |
 |---|---|---|
 | F13 | Each fragment is paid once, on chain, on the approvers' signatures. | [Settlement](technical/protocol/settlement.md) |
-| F14 | Part of each reward is held in **reserve**; a proven fault (minority vote, contradicting result, **canary**) is penalised from it. | [Guarantees](security/guarantees.md#4-escrow-rules) |
+| F14 | Part of each reward is held in **reserve**; a proven fault (minority vote, contradicting result) is penalised from it. The share and the release dates are fixed. | [Guarantees](security/guarantees.md#4-escrow-rules) |
 | F15 | A node's **reputation** decides how much work and trust it gets. | [ADR 0013](adr/0013-multidimensional-bayesian-reputation.md) |
 
 ### Running a machine

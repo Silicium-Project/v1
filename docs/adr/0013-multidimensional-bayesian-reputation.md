@@ -1,5 +1,8 @@
 # ADR 0013 — Reputation: one Bayesian trust model, assignment by decantation
 
+**Amended by [ADR 0020](0020-fixed-trust-rules.md)** for the on-chain part: fixed parameters, known release dates, and
+a canary is no longer a proof on the chain.
+
 **Status**: third version, implemented in part on `dev` as of 2026-12-17: lots 0 to 4 of the rollout are merged in
 `v1-network` and `v1-chain`; see "State of the code" at the end of the Rollout section. The first version
 ("Multi-dimensional Bayesian reputation and probabilistic claim assignment") delivered phase 1 (the deterministic

@@ -31,7 +31,7 @@ The state below comes from the code on `dev` (2026-12-17) and from the ADRs, whi
 
 | Item | What exists | What is missing | Reference |
 |---|---|---|---|
-| Withhold part of verifier rewards | Reserve, probation of new keys, release, whole-reserve penalty, verifier draw | The draw seed is the `Submit` id fixed by the claimant, not a slot hash nobody chooses alone | ADR 0010 |
+| Withhold part of verifier rewards | Reserve, fixed share, automatic release, penalty on the job at fault, verifier draw | The draw seed is the `Submit` id fixed by the claimant, not a slot hash nobody chooses alone | ADR 0010 |
 | Untrusted files in WASM | Render engine and PDF text run in WASM, same isolation on every system, parity tests; both modules bundled in the desktop app | Workloads other than rendering and PDF were not examined | ADR 0011 |
 | One batch workload with operators | `batch/resize`, `batch/embed`, `batch/pdf-text`, `batch/classify`; catalogue and shared input on the website; old identifiers closed to new jobs | Test vectors for `batch`; a page per operator and a catalogue by category are not verified | ADR 0017 |
 | Node observability and governance | Signed report collector, governance stream, `/gouvernance` page | The milestone stays open: physical clients, the new domain, external supervision, remaining failure scenarios | ADR 0015 |
