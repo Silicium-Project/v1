@@ -17,9 +17,25 @@ chain. The application reads the balance there and transfers it to the wallet th
 - A computer starts for the first time only once an account is linked or a wallet is entered.
 - The words are exact: *Earned* is settled on the chain, *In reserve* is the part the chain holds back and may take
   (ADR 0010), *Available* is what can leave now. No amount is announced as paid before the chain says so.
-- The transfer is one instruction, written by the shell. The key never leaves that process, and the interface only
-  gives a destination. A normal transfer leaves the minimum Solana asks of an account.
+- A transfer asked from the window is one instruction, written by the shell. The key never leaves that process, and the
+  interface only gives a destination. A normal transfer leaves the minimum Solana asks of an account.
 - A transfer without an answer is shown as *not confirmed yet*, never as failed: sending again could pay twice.
+
+**Then the node sends them on its own** (added in 1.1.30). A person who gave a wallet expects the money there, not on
+a key they do not know.
+
+- The shell writes the address in `payout-address`, and the node reads it again before each transfer
+  (`[chain] payout_file`). An empty file means that the owner keeps the earnings on the computer. A change needs no
+  restart, and it is written before the settings: the node never pays a wallet that was just replaced.
+- Every 10 minutes the node sends what is above the minimum of the account, from 100,000 lamports, so that the fee
+  (5,000 lamports) stays small. It writes the transfer in `payouts.json` before it sends it.
+- The on-chain program and the ledger do not change: it is an ordinary transfer signed by the key of the node.
+
+**A browser wallet can give the address** (added in 1.1.30). No extension runs in the window of the application, so a
+page of the website asks the wallet and answers with a link `silicium://wallet`. Any website can open such a link: it
+is accepted only with the random secret of a request made from the window, once and for ten minutes. The owner then
+confirms the address in the application. The secret is in the fragment of the page address, which a browser does not
+send to the server.
 
 **The history belongs to the node.** The ledger forgets a job seven days after it expires, so the node writes the end
 of each of its tasks in `work-log.json`, with its totals. The application only reads that file, also when the node is
@@ -49,7 +65,7 @@ never an address. Errors are codes; no path and no secret is returned.
 
 ## Rejected
 
-- **Sending the earnings to the owner's wallet at each settlement**: it needs a change of the on-chain program and
+- **Paying the owner's wallet directly at each settlement**: it needs a change of the on-chain program and
   of the ledger, for every node.
 - **Signing in with the account in the application**: a link code gives the same result without a password or a
   session on the computer.

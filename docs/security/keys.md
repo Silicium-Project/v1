@@ -7,8 +7,10 @@ identity and the ledger identity are independent. The **ledger key is also the k
 rewards are paid to the public keys of the claimant and the approvers. The fee payer of a chain node is
 a separate key file.
 
-The desktop application transfers these earnings to the wallet its owner chose. It signs a single
-instruction, a transfer, inside the shell; the interface gives a destination and never sees the key.
+These earnings go to the wallet the owner chose, with a single instruction, a transfer, signed by that key:
+either by the node on its own, to the address in its `payout_file`, or by the shell of the desktop
+application when the owner asks. The interface only gives a destination and never sees the key. Whoever can
+write the data folder can change that address, as they could already read `node.seed`.
 
 ## Signature domains
 

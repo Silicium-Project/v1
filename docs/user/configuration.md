@@ -57,6 +57,7 @@ reputation. Empty means no local reputation.
 | `program_id` | escrow program, base58 |
 | `payer_keypair` | JSON key file that pays the fees. Without it, settlements go to the relay |
 | `relay_url` | settlement relay; it pays the fees |
+| `payout_file` | file with the wallet that receives the earnings: its public key, 64 hexadecimal characters. Read before each transfer; missing or empty: the earnings stay on the key of the node |
 
 ## `[render]` (optional)
 
