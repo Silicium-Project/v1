@@ -23,10 +23,15 @@ If the application does not open, type the code in the application.
 **Never accept a code you did not generate yourself**: it would link your computer to someone else's
 account. Only the public key and a signature leave your computer.
 
-### Enter your wallet
+### Give your wallet
 
-Enter the public address of your Solana wallet, for example the one Phantom shows. It gives no access to
-your money. **Never enter a recovery phrase**: the application does not ask for one.
+Two ways, in the first steps or in the page **Payments**:
+
+- **Connect Phantom** opens a page of the website in your browser. Your wallet gives its public address there, and
+  the application asks you to confirm it. The wallet signs nothing and pays nothing.
+- **Type the address**: the public address of your Solana wallet, for example the one Phantom shows.
+
+An address gives no access to your money. **Never enter a recovery phrase**: the application does not ask for one.
 
 ## 2. Make it work, and stop it
 
@@ -43,10 +48,10 @@ Stopping during a task loses that task: the application asks first.
 
 | Page | What it shows |
 |---|---|
-| Home | the tasks in progress, a summary, the last tasks |
+| Home | the way of a task through the network, with what is on it now; your latest contributions; a summary |
 | Tasks | every task this computer did, with its result and its payment; filters |
-| Payments | the balance, the transfers, the wallet that receives them |
-| Reputation | the two scores that decide how much work you get, and what changes them |
+| Payments | where your earnings go, the balance, the earnings of each task, the transfers |
+| Reputation | the verifications the chain has recognised, any proven fault, and the reliability of this computer |
 | Run a computation | the kinds of computation, opened on the website |
 | Task types | what this computer accepts to do |
 | Log | the activity in plain words, and the technical log to send with a request for help |
@@ -55,15 +60,28 @@ Stopping during a task loses that task: the application asks first.
 
 A kind of task you refuse is neither downloaded nor loaded in memory.
 
+**Network reputation** is not a score: the chain counts the right verifications and records any proven fault. After
+one proven fault, this computer is no longer paid to verify. **Reliability** is a percentage, computed from the
+recent tasks of this computer; it starts at 50% and decides how many tasks it takes at once. Both are read from the
+running node: turn on your PC to see them.
+
+The technical log starts at the last start of the node. A *warning* is an incident the node handled by itself; an
+*error* is an action that failed. The page says when a known warning has no effect.
+
 ## 4. Your earnings
 
-The network pays the key of this computer, on the Solana blockchain. **Silicium uses the test network of
-Solana: this SOL has no value in real money.**
+The network pays the key of this computer, on the Solana blockchain: this key signs the work, so the chain can only
+pay it. **Silicium uses the test network of Solana: this SOL has no value in real money.**
+
+Once you have given a wallet, the node **sends the earnings to it on its own**, every 10 minutes while it runs, as
+soon as 0.0001 SOL are available. A wallet that has never been used waits for a first, larger transfer: Solana asks
+for a minimum to open an account. Turn this off in the page **Payments** to make the transfers yourself. A change of
+address applies to the next transfer.
 
 - **Earned**: settled on the chain since the first task.
 - **In reserve**: a part the chain keeps for a while. It is released later, or taken if a result proves
   wrong.
-- **Available**: what you can send to your wallet now. Check the address: a transfer cannot be undone.
+- **Available**: what can go to your wallet now. The computer keeps the minimum Solana asks of an account. Check the address: a transfer cannot be undone.
 
 If a transfer gets no answer, look at its state in the list before you try again.
 

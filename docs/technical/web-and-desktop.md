@@ -21,8 +21,10 @@ shell writes the node configuration, controls the daemon and reads the node's lo
 starts at session start and keeps an activated node running. Network addresses and the chain are
 compiled in, separately for production and development.
 
-Earnings: the network pays the key of the computer on the chain. The application reads that balance and
-transfers it to the wallet chosen by the owner, after a confirmation.
+Earnings: the network pays the key of the computer on the chain. The node sends them to the wallet chosen by
+the owner, whose address the shell writes in `payout-address`; the owner can also ask for a transfer in the
+window. A browser wallet gives its address through a page of the website (`/application/portefeuille`), which
+needs no account and calls no API.
 
 Updates: a signed manifest per channel, checked periodically. The installer is verified by size and
 SHA-256, and installed only when the owner agrees and no computation is in progress.
