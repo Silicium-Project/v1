@@ -26,5 +26,6 @@ likely to go unnoticed by one verifier. An approved result is "not contradicted"
 
 ## Canaries
 
-A requester can commit to known results in the job spec and reveal them later. A wrong worker and the
-verifiers who approved it are then at proven fault on chain.
+A requester can commit to known results in the job spec and reveal them later in the ledger. A wrong
+result tells the requester not to trust the job. It is not a proof on the chain: it takes no reserve and
+gives no refund.

@@ -35,7 +35,8 @@ Check in your wallet that:
 - The requester opens the escrow before the job is published; without it no worker claims the job.
 - The remaining balance can be refunded to the requester after the job deadline plus 24 hours. The account rent
   stays locked, so that the same job can never be opened again.
-- A verifier or worker without an on-chain account, or with a proven fault, is not paid.
+- A verifier or worker without an on-chain account is not paid. A proven fault takes what the job holds for it, and
+  the key starts again as a new one ([ADR 0020](../adr/0020-fixed-trust-rules.md)).
 - Part of each reward is held in reserve and released later, so that misbehaviour can be penalised
   ([ADR 0010](../adr/0010-verifier-reward-holdback.md),
   [ADR 0012](../adr/0012-quorum-and-bond-sharing.md),
